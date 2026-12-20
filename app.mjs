@@ -12,7 +12,7 @@ ${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に
 <label class="option"><input type="checkbox" id="auto">行の数字から確定するマスを自動補助</label>
 <label class="option"><input type="checkbox" id="autoColumn">列の数字から確定するマスを自動補助</label>
 <section id="hintPanel" hidden><p id="hintText"></p><ol id="hintCases" class="hint-cases" hidden></ol><button id="apply">反映する</button> <button id="closeHint">閉じる</button></section>
-<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>数字との矛盾が1.5秒以上続いた行・列を赤く表示し、解消すると元に戻ります。</p><p>行・列の黒マスのまとまりが数字と完全に一致すると、残りを自動的に×で埋めます。行・列の自動補助をオンにすると、推論で確定した黒・白マスも反映されます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
+<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>数字との矛盾が1.5秒以上続いた行・列を赤く表示し、解消すると元に戻ります。</p><p>行・列の黒マスのまとまりが数字と完全に一致すると、残りを自動的に×で埋めます。行・列の自動補助は単独の行・列から確定したマスを反映し、組合せ推論が必要な局面では止まります。ヒントで組合せ推論を確認できます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
 <details id="proof"><summary>論理的な推論ログ</summary><ol id="proofList"></ol></details>
 <footer><a href="./${solver?'index':'solver'}.html">${solver?'ゲームに戻る':'盤面を入力して解く'}</a> · <a href="https://github.com/kanpurin/illustration-logic">GitHub</a> · <a href="./LICENSE">Apache-2.0</a></footer>`;
 let m,state=[],undo=[],redo=[],current=null,mode=1,worker=null,fallbackTimer=null,fallbackMode=false,ready=null,waiting=false,serial=0,drag=null,lastTap=null,answer=null,conflictLine=null;

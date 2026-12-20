@@ -112,18 +112,9 @@ function proposeLogicalHint(m,state,axes,autoCross=false){
   if(step||!axes.includes('行')||!axes.includes('列'))return step;
   return proposeJoint(m,state,candidates);
 }
-export function hint(m,state,axes=['行','列'],autoCross=false) {
-  const step=proposeLogicalHint(m,state,axes,autoCross);
+function verifiedLineHint(m,state,axes,autoCross=false){
+  const step=proposeHint(m,state,axes,autoCross);
   if(!step||step.conflict)return step;
-  if(step.kind==='joint'){
-    step.refutations=step.changes.map(([id,v])=>{
-      const cert=jointRefutation(m,state,step,id,v);
-      const opposite=state.slice();opposite[id]=1-v;
-      if(!checkSearchCertificate(m,opposite,null,cert))throw Error('組合せ推論の証明書が受理されませんでした。');
-      return cert;
-    });
-    return step;
-  }
   const line=m.lines.find(l=>l.axis===step.axis&&l.index===step.index);
   const marks=line.ids.map(i=>state[i]),changes=step.changes.map(([i,v])=>[line.ids.indexOf(i),v]);
   if(!checkLine(line.clue,marks,changes)||
@@ -131,6 +122,19 @@ export function hint(m,state,axes=['行','列'],autoCross=false) {
     throw Error('推論の検査に失敗しました。');
   }
   return step;
+}
+export function hint(m,state,axes=['行','列'],autoCross=false) {
+  const step=verifiedLineHint(m,state,axes,autoCross);
+  if(step||!axes.includes('行')||!axes.includes('列'))return step;
+  const joint=proposeJoint(m,state,candidates);
+  if(!joint)return null;
+  joint.refutations=joint.changes.map(([id,v])=>{
+    const cert=jointRefutation(m,state,joint,id,v);
+    const opposite=state.slice();opposite[id]=1-v;
+    if(!checkSearchCertificate(m,opposite,null,cert))throw Error('組合せ推論の証明書が受理されませんでした。');
+    return cert;
+  });
+  return joint;
 }
 function traceWith(m,initial,axes,findStep) {
   const state=initial.slice(),steps=[];
@@ -220,7 +224,7 @@ export function exact(m,initial=blank(m)){
 }
 export function applyAuto(m,state,axes,autoCross=false){
   if(!axes.length&&!autoCross) return {conflict:false,steps:[]};
-  const result=traceWith(m,state,axes,(model,marks,allowedAxes)=>hint(model,marks,allowedAxes,autoCross));
+  const result=traceWith(m,state,axes,(model,marks,allowedAxes)=>verifiedLineHint(model,marks,allowedAxes,autoCross));
   if(!result.conflict) result.state.forEach((v,i)=>state[i]=v);
   return result;
 }

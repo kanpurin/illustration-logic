@@ -185,22 +185,19 @@ try {
   await dragPage.locator('#size').selectOption('5');
   await dragPage.locator('#new:not([disabled])').waitFor({timeout:30000});
   assert.equal(await dragPage.locator('[data-cell]').count(),25);
-  let jointHint=false;
-  for(let i=0;i<25;i++){
-    await dragPage.locator('#hint').click();
-    if((await dragPage.locator('#hintText').textContent()).startsWith('行・列の組合せ')){
-      assert.equal(await dragPage.locator('.joint-corner').count(),4);
-      assert.equal(await dragPage.locator('.active-clue').count(),4);
-      assert(await dragPage.locator('#apply').isVisible());
-      await dragPage.locator('#apply').click();
-      jointHint=true;
-      break;
-    }
-    await dragPage.locator('#apply').click();
-  }
-  assert(jointHint);
+  await dragPage.locator('#autoCross').check();
+  await dragPage.locator('#auto').check();
+  await dragPage.locator('#autoColumn').check();
+  assert(await dragPage.locator('#hint').isEnabled());
+  assert((await dragPage.locator('[data-cell][aria-label$="未確定"]').count())>0);
+  await dragPage.locator('#hint').click();
+  assert((await dragPage.locator('#hintText').textContent()).startsWith('行・列の組合せ'));
+  assert.equal(await dragPage.locator('.joint-corner').count(),4);
+  assert.equal(await dragPage.locator('.active-clue').count(),4);
+  assert(await dragPage.locator('#apply').isVisible());
+  await dragPage.locator('#apply').click();
   await dragPage.close();
-  console.log('Double-click drag, Undo, Redo and joint deduction hint passed.');
+  console.log('Double-click drag, Undo, Redo and auto-assist stopping before joint deduction passed.');
 
   // Emulate an environment that does not support workers at all.
   const fallbackContext = await browser.newContext(devices['iPhone 13']);

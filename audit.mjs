@@ -110,7 +110,21 @@ for(const n of [5,6,7,10,15]){
       }
       for(const [id,v] of s.changes)state[id]=v;
     }
-    const assisted=blank(m);applyAuto(m,assisted,['行','列']);
+    const assisted=blank(m);
+    const autoLog=applyAuto(m,assisted,['行','列'],true);
+    assert(!autoLog.conflict);
+    assert(!autoLog.solved);
+    assert(!valid(m,assisted));
+    assert(autoLog.steps.every(step=>step.kind!=='joint'));
+    assert.equal(hint(m,assisted).kind,'joint');
+    let assistanceResult=autoLog;
+    while(!assistanceResult.solved){
+      const next=hint(m,assisted);
+      assert.equal(next.kind,'joint');
+      for(const [id,v] of next.changes)assisted[id]=v;
+      assistanceResult=applyAuto(m,assisted,['行','列'],true);
+      assert(!assistanceResult.conflict);
+    }
     assert.deepEqual(assisted,p.answer);
     history.push(p.signature);
   }
