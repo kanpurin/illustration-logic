@@ -191,9 +191,11 @@ try {
   assert(await dragPage.locator('#hint').isEnabled());
   assert((await dragPage.locator('[data-cell][aria-label$="未確定"]').count())>0);
   await dragPage.locator('#hint').click();
-  assert((await dragPage.locator('#hintText').textContent()).startsWith('行・列の組合せ'));
-  assert.equal(await dragPage.locator('.joint-corner').count(),4);
-  assert.equal(await dragPage.locator('.active-clue').count(),4);
+  const jointText=await dragPage.locator('#hintText').textContent();
+  const edge=jointText.startsWith('盤端の隣接ライン推論');
+  assert(edge||jointText.startsWith('行・列の組合せ'));
+  assert.equal(await dragPage.locator('.joint-corner').count(),edge?6:4);
+  assert.equal(await dragPage.locator('.active-clue').count(),edge?5:4);
   assert(await dragPage.locator('#apply').isVisible());
   await dragPage.locator('#apply').click();
   await dragPage.close();

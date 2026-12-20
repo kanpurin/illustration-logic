@@ -13,6 +13,17 @@ ${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に
 <label class="option"><input type="checkbox" id="autoColumn">列の数字から確定するマスを自動補助</label>
 <section id="hintPanel" hidden><p id="hintText"></p><ol id="hintCases" class="hint-cases" hidden></ol><button id="apply">反映する</button> <button id="closeHint">閉じる</button></section>
 <details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>数字との矛盾が1.5秒以上続いた行・列を赤く表示し、解消すると元に戻ります。</p><p>行・列の黒マスのまとまりが数字と完全に一致すると、残りを自動的に×で埋めます。行・列の自動補助は単独の行・列から確定したマスを反映し、組合せ推論が必要な局面では止まります。ヒントで組合せ推論を確認できます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
+<details><summary>定石解法</summary><dl class="technique-guide">
+<dt>ぴったり入る配置・0の行列</dt><dd>数字と区切りを合わせて全長に一致する場合は配置が一通り。数字が0なら全部白です。</dd>
+<dt>重なり</dt><dd>各ブロックを可能な限り両端へ寄せ、共通して覆う部分を黒にします。</dd>
+<dt>端・×から伸ばす</dt><dd>黒いまとまりが盤面の端や×に接していれば、必要な長さまで伸ばせます。</dd>
+<dt>完成ブロックの両端</dt><dd>まとまりが完成していれば、その直前・直後は白になります。</dd>
+<dt>黒マスの連結・分離</dt><dd>2つのまとまりが同じ数字なら間を黒にし、別の数字で間が1マスなら×にします。</dd>
+<dt>数字との対応・区間の確定</dt><dd>黒マスがどの数字に属するかを判断し、×で分けられた区間の配置を絞ります。</dd>
+<dt>短い区間・届かないマス</dt><dd>どのブロックも入らない場所は白です。</dd>
+<dt>行・列の組合せ</dt><dd>2行・2列の交差マスを比較し、一致する配置を探します。</dd>
+<dt>盤端の隣接ライン推論</dt><dd>端と隣のラインを3本の交差ラインに照らし合わせ、両立する配置だけを残します。</dd>
+</dl></details>
 <details id="proof"><summary>論理的な推論ログ</summary><ol id="proofList"></ol></details>
 <footer><a href="./${solver?'index':'solver'}.html">${solver?'ゲームに戻る':'盤面を入力して解く'}</a> · <a href="https://github.com/kanpurin/illustration-logic">GitHub</a> · <a href="./LICENSE">Apache-2.0</a></footer>`;
 let m,state=[],undo=[],redo=[],current=null,mode=1,worker=null,fallbackTimer=null,fallbackMode=false,ready=null,waiting=false,serial=0,drag=null,lastTap=null,answer=null,conflictLine=null;
@@ -161,7 +172,7 @@ function displayLog(steps){
 }
 function load(p){
  m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;autoCrosses.clear();clearConflictTiming();close();auto();
- $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・組合せ推論 '+p.jointSteps+'手・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
+ $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・組合せ推論 '+p.jointSteps+'手・盤端の隣接ライン推論 '+p.edgeSteps+'手・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
  past.push(p.signature);past=past.slice(-128);try{localStorage.setItem('illustration-logic-history',JSON.stringify(past))}catch{}
 }
 function stopJob(){

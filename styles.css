@@ -29,6 +29,9 @@ button,select,input,label,summary,a{touch-action:manipulation}
 .square.premise .tile{stroke:#6492d8;stroke-width:2}
 .square.target .tile{stroke:#c43939;stroke-width:4}
 .square.joint-corner:not(.target) .tile{stroke:#76599d;stroke-width:3}
+.technique-guide{margin:12px 0 0}
+.technique-guide dt{font-weight:650;margin-top:10px}
+.technique-guide dd{margin:2px 0 0;color:#526178}
 .major{stroke:#536078;stroke-width:2;fill:none;pointer-events:none}
 .clue-bg{fill:#f5f7fb;stroke:#dce2eb;stroke-width:1}
 .clue-bg.active-clue{fill:#d5e7fb}

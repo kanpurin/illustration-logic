@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps,conflictingLines} from './engine.mjs';
 import {lineExists,checkLine} from './line-check.mjs';
 import {IllustrationLogic as verified} from './verified.mjs';
+import {explainLine} from './techniques.mjs';
 const binary=n=>Array.from({length:2**n},(_,k)=>Array.from({length:n},(_,i)=>(k>>i)&1));
 const key=x=>JSON.stringify(x);
 for(let n=1;n<=6;n++){
@@ -16,6 +17,30 @@ for(let n=1;n<=6;n++){
   }
 }
 console.log('Line enumeration: all clues and partial states through length 6 passed.');
+const namedFixtures=[
+  ['0の行・列',[],[-1,0,0]],
+  ['ぴったり入る配置',[1,1],[-1,0,-1]],
+  ['残りの白マス',[1],[0,1,0,-1,-1]],
+  ['重なり',[4],[-1,-1,-1,-1,-1,-1]],
+  ['完成ブロックの両端',[1,2],[1,-1,-1,-1,-1]],
+  ['短い区間の×',[3],[-1,1,1,-1,-1,0,0,-1]],
+  ['端・×から伸ばす',[1,2,1],[1,0,1,-1,-1,0,-1,-1,-1]],
+  ['黒マスの連結',[3],[1,-1,1,-1]],
+  ['黒マスの分離',[4,3],[-1,-1,1,1,1,-1,1,-1,-1]],
+  ['数字と黒マスの対応',[3,3,1],[-1,1,-1,-1,0,-1,1,-1,0,1]],
+  ['×で区切られた区間の確定',[1,4],[-1,-1,0,-1,1,0,-1,-1,-1,-1]],
+  ['届かないマス',[1,4],[-1,-1,0,-1,1,0,-1,-1,-1,-1]],
+];
+for(const [name,clue,marks] of namedFixtures){
+  const options=candidates(clue,marks);
+  const forced=marks.flatMap((v,i)=>v===-1&&options.every(p=>p[i]===options[0][i])?[[i,options[0][i]]]:[]);
+  const line={clue,ids:marks.map((_,i)=>i),axis:'行',index:0};
+  const explanation=explainLine(line,marks,options,forced);
+  assert(explanation.techniques.some(rule=>rule.name===name),name);
+  assert.deepEqual(explanation.techniques.flatMap(rule=>rule.changes).map(key).sort(),forced.map(key).sort());
+  for(const rule of explanation.techniques)assert(checkLine(clue,marks,rule.changes));
+}
+console.log('Named nonogram techniques: 12 witnesses passed.');
 assert(checkLine([2],[-1,-1],[[0,1]]));
 assert(!checkLine([2],[-1,-1],[[0,0]]));
 assert(!checkLine([1],[-1,-1],[[0,1]]));
@@ -77,6 +102,13 @@ assert.deepEqual(conflictingLines(two,[0,0,-1,-1]),[0]);
 assert.deepEqual(conflictingLines(two,[1,0,0,1]),[]);
 const splitBlock=model([[2]],[[],[1],[],[1]]);
 assert.deepEqual(conflictingLines(splitBlock,[-1,1,0,1]),[0]);
+const edgeImage=[...'0010101011110010101110000'].map(Number);
+const edgeModel=fromImage(5,5,edgeImage),edgeTrace=trace(edgeModel);
+const edgeStep=edgeTrace.steps.find(step=>step.rule==='edge');
+assert(edgeStep,'edge-neighbor technique must find a deduction');
+assert.equal(edgeStep.corners.length,6);
+assert.equal(edgeStep.lines.length,5);
+assert(edgeStep.changes.every(([i,v])=>edgeImage[i]===v));
 console.log('Complete search and deduction: all 3×3 clue classes passed.');
 for(const n of [5,6,7,10,15]){
   const history=[],advancedCounts=[],jointCounts=[];
@@ -87,6 +119,7 @@ for(const n of [5,6,7,10,15]){
     assert(p.advancedSteps>=minimumAdvancedSteps(n));
     assert.equal(p.jointSteps,p.steps.filter(step=>step.kind==='joint').length);
     assert(p.jointSteps>0);
+    assert.equal(p.edgeSteps,p.steps.filter(step=>step.rule==='edge').length);
     advancedCounts.push(p.advancedSteps);
     jointCounts.push(p.jointSteps);
     assert(valid(m,p.answer));
@@ -107,6 +140,9 @@ for(const n of [5,6,7,10,15]){
           assert(checkSearchCertificate(m,opposite,null,suggestion.refutations[j]));
           assert(!checkSearchCertificate(m,correct,null,suggestion.refutations[j]));
         }
+      }else{
+        assert(s.techniques.length>0);
+        assert.deepEqual(s.techniques.flatMap(rule=>rule.changes).map(key).sort(),s.changes.map(key).sort());
       }
       for(const [id,v] of s.changes)state[id]=v;
     }
