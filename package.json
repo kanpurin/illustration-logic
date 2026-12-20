@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "audit": "node audit.mjs",
+    "icons": "node scripts/build-icons.mjs",
     "bundle": "esbuild generated/Verified.ts --bundle --format=esm --outfile=verified.mjs && node scripts/build-browser.mjs",
     "audit:mobile": "node scripts/audit-mobile.mjs",
     "regenerate": "node scripts/regenerate.mjs && npm run bundle"

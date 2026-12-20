@@ -1,8 +1,31 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps,conflictingLines,minimumTechniqueVariety,minimumRequiredKinds,techniqueProfile,techniqueDependence} from './engine.mjs';
 import {lineExists,checkLine} from './line-check.mjs';
 import {IllustrationLogic as verified} from './verified.mjs';
 import {explainLine} from './techniques.mjs';
+const manifest=JSON.parse(readFileSync(new URL('./manifest.webmanifest',import.meta.url),'utf8'));
+assert.equal(manifest.id,'/illustration-logic/');
+assert.equal(manifest.start_url,'./');
+assert.equal(manifest.scope,'./');
+assert.equal(manifest.display,'standalone');
+assert(manifest.icons.some(icon=>icon.sizes==='192x192'&&icon.purpose==='any'));
+assert(manifest.icons.some(icon=>icon.sizes==='512x512'&&icon.purpose==='any'));
+assert(manifest.icons.some(icon=>icon.sizes==='512x512'&&icon.purpose==='maskable'));
+for(const icon of [...manifest.icons,{src:'./icons/apple-touch-icon.png',sizes:'180x180'},{src:'./icons/favicon-32.png',sizes:'32x32'}]){
+  const bytes=readFileSync(new URL(icon.src,import.meta.url));
+  assert(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
+  const [w,h]=icon.sizes.split('x').map(Number);
+  assert.equal(bytes.readUInt32BE(16),w);
+  assert.equal(bytes.readUInt32BE(20),h);
+  assert.equal(bytes[25],2); // opaque RGB, including the Apple touch icon
+}
+for(const page of ['index.html','solver.html']){
+  const html=readFileSync(new URL('./'+page,import.meta.url),'utf8');
+  assert.match(html,/<link rel="manifest" href=".\/manifest\.webmanifest">/);
+  assert.match(html,/<link rel="apple-touch-icon" sizes="180x180" href=".\/icons\/apple-touch-icon\.png">/);
+}
+console.log('Home-screen icons: manifest, PNG sizes and HTML links passed.');
 const binary=n=>Array.from({length:2**n},(_,k)=>Array.from({length:n},(_,i)=>(k>>i)&1));
 const key=x=>JSON.stringify(x);
 for(let n=1;n<=6;n++){

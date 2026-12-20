@@ -1,0 +1,17 @@
+{
+  "id": "/illustration-logic/",
+  "name": "イラストロジック",
+  "short_name": "イラストロジック",
+  "lang": "ja",
+  "description": "縦と横の数字を手がかりに絵を完成させる論理パズル。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#f5f7fb",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
