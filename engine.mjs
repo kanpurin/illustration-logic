@@ -65,7 +65,7 @@ export function conflictingLines(m,state){
   return m.lines.flatMap((line,index)=>
     lineExists(line.clue,line.ids.map(id=>state[id]))?[]:[index]);
 }
-function analyze(line,state) {
+function analyze(line,state,values) {
   const marks=line.ids.map(i=>state[i]), possibilities=candidates(line.clue,marks);
   if(!possibilities.length) {
     if(lineExists(line.clue,marks)||!verified.conflictFast(line.clue,marks.map(v=>v+1)))throw Error('矛盾の検査に失敗しました。');
@@ -73,7 +73,7 @@ function analyze(line,state) {
   }
   const changes=[];
   for(let j=0;j<marks.length;j++){
-    if(marks[j]===-1 && possibilities.every(p=>p[j]===possibilities[0][j])) changes.push([line.ids[j],possibilities[0][j]]);
+    if(marks[j]===-1 && values.includes(possibilities[0][j]) && possibilities.every(p=>p[j]===possibilities[0][j])) changes.push([line.ids[j],possibilities[0][j]]);
   }
   if(!changes.length) return null;
   const length=line.clue.reduce((a,b)=>a+b,0)+Math.max(0,line.clue.length-1);
@@ -90,17 +90,18 @@ function analyze(line,state) {
     cases:possibilities.slice(0,12).map(p=>p.map(v=>v?'■':'×').join(' ')),
     count:possibilities.length};
 }
-function proposeHint(m,state,axes) {
+function proposeHint(m,state,axes,autoCross=false) {
   const steps=[];
   for(const line of m.lines){
-    const step=analyze(line,state);
+    const values=axes.includes(line.axis)?[0,1]:autoCross?[0]:[];
+    const step=analyze(line,state,values);
     if(step?.conflict) return step;
-    if(step&&axes.includes(line.axis)) steps.push(step);
+    if(step) steps.push(step);
   }
   return steps.sort((a,b)=>a.level-b.level||b.changes.length-a.changes.length)[0]||null;
 }
-export function hint(m,state,axes=['行','列']) {
-  const step=proposeHint(m,state,axes);
+export function hint(m,state,axes=['行','列'],autoCross=false) {
+  const step=proposeHint(m,state,axes,autoCross);
   if(!step||step.conflict)return step;
   const line=m.lines.find(l=>l.axis===step.axis&&l.index===step.index);
   const marks=line.ids.map(i=>state[i]),changes=step.changes.map(([i,v])=>[line.ids.indexOf(i),v]);
@@ -189,9 +190,9 @@ export function exact(m,initial=blank(m)){
   try{return certifiedExact(m,initial,true)}
   catch{return certifiedExact(m,initial,false)}
 }
-export function applyAuto(m,state,axes){
-  if(!axes.length) return {conflict:false};
-  const result=trace(m,state,axes);
+export function applyAuto(m,state,axes,autoCross=false){
+  if(!axes.length&&!autoCross) return {conflict:false,steps:[]};
+  const result=traceWith(m,state,axes,(model,marks,allowedAxes)=>hint(model,marks,allowedAxes,autoCross));
   if(!result.conflict) result.state.forEach((v,i)=>state[i]=v);
   return result;
 }

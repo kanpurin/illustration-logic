@@ -8,20 +8,44 @@ ${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に
 <div id="board" aria-label="盤面"></div><p id="status" role="status"></p>
 <div class="mode" aria-label="入力モード"><button id="fillMode" aria-pressed="true">■ 黒</button><button id="crossMode" aria-pressed="false">× 白</button><button id="eraseMode" aria-pressed="false">消去</button></div>
 <div class="actions"><button id="hint" aria-expanded="false" aria-controls="hintPanel">ヒント</button><button id="new" class="primary">${solver?'解答を表示':'新しい問題'}</button></div>
+<label class="option"><input type="checkbox" id="autoCross" checked>確定した×を自動で埋める</label>
 <label class="option"><input type="checkbox" id="auto">行の数字から確定するマスを自動補助</label>
 <label class="option"><input type="checkbox" id="autoColumn">列の数字から確定するマスを自動補助</label>
 <section id="hintPanel" hidden><p id="hintText"></p><ol id="hintCases" class="hint-cases" hidden></ol><button id="apply">反映する</button> <button id="closeHint">閉じる</button></section>
-<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>数字と記入済みのマスに矛盾がある行・列は赤く表示します。</p><p>自動補助をオンにすると、行や列で確定した黒・白マスが自動で反映されます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
+<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>数字との矛盾が1.5秒以上続いた行・列を赤く表示し、解消すると元に戻ります。</p><p>確定した×は初期設定で自動入力されます。行・列の自動補助をオンにすると黒マスも反映されます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
 <details id="proof"><summary>論理的な推論ログ</summary><ol id="proofList"></ol></details>
 <footer><a href="./${solver?'index':'solver'}.html">${solver?'ゲームに戻る':'盤面を入力して解く'}</a> · <a href="https://github.com/kanpurin/illustration-logic">GitHub</a> · <a href="./LICENSE">Apache-2.0</a></footer>`;
 let m,state=[],undo=[],redo=[],current=null,mode=1,worker=null,fallbackTimer=null,fallbackMode=false,ready=null,waiting=false,serial=0,drag=null,lastTap=null,answer=null,conflictLine=null;
+let autoCrosses=new Set(),conflictTimer=null;
+const conflictStarted=new Map(),conflictDelay=1500;
 let past=[];try{past=JSON.parse(localStorage.getItem('illustration-logic-history')||'[]');if(!Array.isArray(past))past=[];}catch{}
 const labels=['','初級','中級','上級'];
+function clearConflictTiming(){
+ if(conflictTimer!==null)clearTimeout(conflictTimer);
+ conflictTimer=null;conflictStarted.clear();
+}
+function persistentConflicts(actual){
+ const now=performance.now(),visible=new Set();
+ for(const line of conflictStarted.keys())if(!actual.has(line))conflictStarted.delete(line);
+ let next=Infinity;
+ for(const line of actual){
+   if(!conflictStarted.has(line))conflictStarted.set(line,now);
+   const remaining=conflictDelay-(now-conflictStarted.get(line));
+   if(remaining<=0)visible.add(line);
+   else next=Math.min(next,remaining);
+ }
+ if(conflictTimer!==null)clearTimeout(conflictTimer);
+ conflictTimer=Number.isFinite(next)?setTimeout(()=>{conflictTimer=null;render()},Math.ceil(next)):null;
+ return visible;
+}
 function render(){
  if(!m)return;
- const directConflicts=conflictingLines(m,state);
- const conflicts=new Set(directConflicts);
- if(!drag&&conflictLine!==null)conflicts.add(conflictLine);
+ const marks=drag?state.map((v,i)=>autoCrosses.has(i)?-1:v):state;
+ const directConflicts=conflictingLines(m,marks);
+ const actual=new Set(directConflicts);
+ if(!drag&&conflictLine!==null)actual.add(conflictLine);
+ const conflicts=persistentConflicts(actual);
+ const visibleDirect=directConflicts.filter(line=>conflicts.has(line));
  const describeLine=i=>m.lines[i].index+1+m.lines[i].axis+'目';
  const scale=40,clueScale=24,pad=8;
  const left=Math.max(1,...m.rowClues.map(a=>a.length))*clueScale+pad;
@@ -52,14 +76,25 @@ function render(){
  const done=valid(m,state);
  $('remaining').textContent='黒マス '+count+' / '+total;
  $('status').classList.toggle('conflict-status',conflicts.size>0);
- $('status').textContent=directConflicts.length?'矛盾：'+directConflicts.map(describeLine).join('、'):
+ $('status').textContent=visibleDirect.length?'矛盾：'+visibleDirect.map(describeLine).join('、'):
    conflicts.size?'自動補助の推論で'+describeLine(conflictLine)+'に矛盾が生じます。':
    done?'クリア！ おめでとうございます。':'タップで黒、ダブルタップで×';
  $('undo').disabled=!!drag||!undo.length;$('redo').disabled=!!drag||!redo.length;$('hint').disabled=done;
 }
 function close(){current=null;$('hintPanel').hidden=true;$('hint').setAttribute('aria-expanded','false')}
-function auto(){if(!m)return;const axes=[];if($('auto').checked)axes.push('行');if($('autoColumn').checked)axes.push('列');const result=applyAuto(m,state,axes);conflictLine=result.conflict?result.conflictLine:null;}
-function snapshot(){return {state:state.slice(),conflictLine}}
+function auto(){
+ if(!m)return;
+ for(const id of autoCrosses)state[id]=-1;
+ autoCrosses.clear();
+ const axes=[];if($('auto').checked)axes.push('行');if($('autoColumn').checked)axes.push('列');
+ const result=applyAuto(m,state,axes,$('autoCross').checked);
+ if(!result.conflict)for(const step of result.steps||[]){
+   if(!axes.includes(step.axis))for(const [id,v] of step.changes)if(v===0)autoCrosses.add(id);
+ }
+ conflictLine=result.conflict?result.conflictLine:null;
+}
+function writeCell(id,value){autoCrosses.delete(id);state[id]=value}
+function snapshot(){return {state:state.slice(),autoCrosses:new Set(autoCrosses),conflictLine}}
 function save(){undo.push(snapshot());redo=[];lastTap=null;close();}
 function finish(){auto();render();}
 function setMode(v){mode=v;lastTap=null;for(const [id,value] of Object.entries({fillMode:1,crossMode:0,eraseMode:-1}))$(id).setAttribute('aria-pressed',v===value)}
@@ -70,37 +105,39 @@ $('board').addEventListener('pointerdown',e=>{
  const i=cellAt(e.clientX,e.clientY);if(i==null)return;e.preventDefault();const id=+i;
  const doubleTap=mode===1&&lastTap&&lastTap.i===id&&performance.now()-lastTap.time<320;
  const before=doubleTap?lastTap.before:state.slice();
+ const beforeAutoCrosses=doubleTap?lastTap.beforeAutoCrosses:new Set(autoCrosses);
  if(doubleTap){
-   state=before.slice();lastTap=null;close();
+   state=before.slice();autoCrosses=new Set(beforeAutoCrosses);lastTap=null;close();
  }else save();
  const selected=doubleTap?0:mode;
  const value=state[id]===selected?-1:selected;
- drag={id:e.pointerId,seen:new Set([id]),value,start:id,before,moved:false,doubleTap};
- $('board').setPointerCapture(e.pointerId);state[id]=value;render();
+ drag={id:e.pointerId,seen:new Set([id]),value,start:id,before,beforeAutoCrosses,moved:false,doubleTap};
+ $('board').setPointerCapture(e.pointerId);writeCell(id,value);render();
 });
 $('board').addEventListener('pointermove',e=>{
  if(!drag||drag.id!==e.pointerId)return;const i=cellAt(e.clientX,e.clientY);
  if(i==null||drag.seen.has(+i))return;
- drag.seen.add(+i);drag.moved=true;state[+i]=drag.value;render();
+ drag.seen.add(+i);drag.moved=true;writeCell(+i,drag.value);render();
 });
-function end(e){if(!drag||drag.id!==e.pointerId)return;lastTap=!drag.doubleTap&&!drag.moved&&e.type==='pointerup'?{i:drag.start,time:performance.now(),before:drag.before}:null;drag=null;finish();}
+function end(e){if(!drag||drag.id!==e.pointerId)return;lastTap=!drag.doubleTap&&!drag.moved&&e.type==='pointerup'?{i:drag.start,time:performance.now(),before:drag.before,beforeAutoCrosses:drag.beforeAutoCrosses}:null;drag=null;finish();}
 $('board').addEventListener('pointerup',end);$('board').addEventListener('pointercancel',end);
-$('board').addEventListener('contextmenu',e=>{e.preventDefault();const i=e.target.closest('[data-cell]')?.dataset.cell;if(i==null)return;save();state[i]=state[i]===0?-1:0;finish();});
+$('board').addEventListener('contextmenu',e=>{e.preventDefault();const i=e.target.closest('[data-cell]')?.dataset.cell;if(i==null)return;save();writeCell(+i,state[i]===0?-1:0);finish();});
 $('board').addEventListener('keydown',e=>{
  if(!['Enter',' ','Delete','Backspace'].includes(e.key))return;
  const i=e.target.closest('[data-cell]')?.dataset.cell;if(i==null)return;e.preventDefault();save();
- const v=e.key==='Enter'?1:e.key===' '?0:-1;state[i]=state[i]===v?-1:v;finish();
+ const v=e.key==='Enter'?1:e.key===' '?0:-1;writeCell(+i,state[i]===v?-1:v);finish();
  $('board').querySelector('[data-cell="'+i+'"]')?.focus();
 });
 function restore(from,to){
  if(drag||!from.length)return;
  to.push(snapshot());
- const previous=from.pop();state=previous.state;conflictLine=previous.conflictLine;
+ const previous=from.pop();state=previous.state;autoCrosses=previous.autoCrosses;conflictLine=previous.conflictLine;
  lastTap=null;close();render();
 }
 $('undo').onclick=()=>restore(undo,redo);
 $('redo').onclick=()=>restore(redo,undo);
-$('reset').onclick=()=>{if(!m)return;save();state=blank(m);finish();};
+$('reset').onclick=()=>{if(!m)return;save();state=blank(m);autoCrosses.clear();finish();};
+$('autoCross').onchange=()=>{if(!m)return;save();finish();};
 for(const id of ['auto','autoColumn'])$(id).onchange=()=>{if(!m)return;if($(id).checked){save();finish()}else{conflictLine=null;render()}};
 function show(h){
  current=h;$('hintText').textContent=h?h.name+' — '+h.text:'現在の盤面から確定できる一手は見つかりませんでした。';
@@ -109,7 +146,7 @@ function show(h){
  $('apply').hidden=!h;$('hintPanel').hidden=false;$('hint').setAttribute('aria-expanded','true');render();
 }
 $('hint').onclick=()=>{if(!m)return;if(!$('hintPanel').hidden){close();render();return}const h=hint(m,state);if(h?.conflict){show(null);$('hintText').textContent='盤面の数字や記入済みのマスに矛盾があります。';return}show(h)};
-$('apply').onclick=()=>{if(!current)return;const h=current;save();for(const [i,v] of h.changes)state[i]=v;finish()};
+$('apply').onclick=()=>{if(!current)return;const h=current;save();for(const [i,v] of h.changes)writeCell(i,v);finish()};
 $('closeHint').onclick=()=>{close();render()};
 function displayLog(steps){
  $('proofList').replaceChildren();
@@ -120,7 +157,7 @@ function displayLog(steps){
  }
 }
 function load(p){
- m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;close();auto();
+ m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;autoCrosses.clear();clearConflictTiming();close();auto();
  $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
  past.push(p.signature);past=past.slice(-128);try{localStorage.setItem('illustration-logic-history',JSON.stringify(past))}catch{}
 }
@@ -208,7 +245,7 @@ if(!solver){
 
 else {
  $('difficulty').textContent='自由入力';
- $('new').onclick=()=>{if(!answer)return;save();state=answer.slice();finish()};
+ $('new').onclick=()=>{if(!answer)return;save();state=answer.slice();autoCrosses.clear();finish()};
  $('cancel').onclick=()=>{stopJob();$('solverStatus').textContent='中止しました。'};
  $('form').onsubmit=e=>{
    e.preventDefault();
@@ -225,14 +262,14 @@ else {
      rowClues=parse(groups[0]);colClues=parse(groups[1]);
      m=model(rowClues,colClues);
    }catch(error){$('solverStatus').textContent=error.message;return;}
-   state=blank(m);undo=[];redo=[];lastTap=null;drag=null;answer=null;close();auto();displayLog([]);render();
+   state=blank(m);undo=[];redo=[];lastTap=null;drag=null;answer=null;autoCrosses.clear();clearConflictTiming();close();auto();displayLog([]);render();
    $('solverStatus').textContent='探索中…';
    startJob({type:'solve',rowClues,colClues},data=>{
      if(data.error){$('solverStatus').textContent='探索できませんでした。入力を確認して再試行してください。';return;}
      const a=data.result.answers;
      $('solverStatus').textContent=['解なし','唯一解','複数解'][a.length];
      answer=a[0];displayLog(data.log.steps);
-     if(answer){state=answer.slice();finish();}
+     if(answer){state=answer.slice();autoCrosses.clear();finish();}
    });
  };
 }

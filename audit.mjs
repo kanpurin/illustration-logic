@@ -47,6 +47,13 @@ for(const {m,answers} of groups.values()){
 assert.equal(exact(model([[1]], [[]])).answers.length,0);
 assert.equal(exact(model([[1],[1]],[[1],[1]])).answers.length,2);
 const two=model([[1],[1]],[[1],[1]]);
+const whiteOnly=[1,-1,-1,-1];
+const whiteLog=applyAuto(two,whiteOnly,[],true);
+assert.deepEqual(whiteOnly,[1,0,0,-1]);
+assert(whiteLog.steps.every(step=>step.changes.every(([,v])=>v===0)));
+const both=[1,-1,-1,-1];
+applyAuto(two,both,['行'],true);
+assert.deepEqual(both,[1,0,0,1]);
 assert.deepEqual(conflictingLines(two,blank(two)),[]);
 assert.deepEqual(conflictingLines(two,[1,1,-1,-1]),[0]);
 assert.deepEqual(conflictingLines(two,[1,1,1,-1]),[0,2]);
