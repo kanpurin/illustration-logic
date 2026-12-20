@@ -28,6 +28,7 @@ button,select,input,label,summary,a{touch-action:manipulation}
 .square:focus .tile{stroke:#2563eb;stroke-width:3}
 .square.premise .tile{stroke:#6492d8;stroke-width:2}
 .square.target .tile{stroke:#c43939;stroke-width:4}
+.square.joint-corner:not(.target) .tile{stroke:#76599d;stroke-width:3}
 .major{stroke:#536078;stroke-width:2;fill:none;pointer-events:none}
 .clue-bg{fill:#f5f7fb;stroke:#dce2eb;stroke-width:1}
 .clue-bg.active-clue{fill:#d5e7fb}

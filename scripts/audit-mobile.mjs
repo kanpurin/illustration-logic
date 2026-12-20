@@ -37,6 +37,7 @@ try {
   await page.goto(url);
   await page.locator('#board svg').waitFor({ timeout: 30000 });
   assert.equal(await page.locator('#difficulty').textContent(),'上級');
+  assert.match(await page.locator('#difficulty').getAttribute('title'),/組合せ推論 [1-9]\d*手/);
   assert(await page.locator('#autoCross').isChecked());
   assert.equal(await page.locator('.tile.filled').count(),0);
   await page.locator('#autoCross').uncheck();
@@ -71,6 +72,7 @@ try {
   await page.locator('#size').selectOption('15');
   await page.locator('[data-cell="224"]').waitFor({timeout:30000});
   assert.equal(await page.locator('#difficulty').textContent(),'上級');
+  assert.match(await page.locator('#difficulty').getAttribute('title'),/組合せ推論 [1-9]\d*手/);
   assert(await page.locator('#new').isEnabled());
   console.log('Mobile WebKit advanced 15×15 generation passed.');
   await page.goto(new URL('solver.html',url).href);
@@ -180,8 +182,25 @@ try {
   await dragPage.locator('#new:not([disabled])').waitFor({ timeout: 30000 });
   assert(await dragPage.locator('#undo').isDisabled());
   assert(await dragPage.locator('#redo').isDisabled());
+  await dragPage.locator('#size').selectOption('5');
+  await dragPage.locator('#new:not([disabled])').waitFor({timeout:30000});
+  assert.equal(await dragPage.locator('[data-cell]').count(),25);
+  let jointHint=false;
+  for(let i=0;i<25;i++){
+    await dragPage.locator('#hint').click();
+    if((await dragPage.locator('#hintText').textContent()).startsWith('行・列の組合せ')){
+      assert.equal(await dragPage.locator('.joint-corner').count(),4);
+      assert.equal(await dragPage.locator('.active-clue').count(),4);
+      assert(await dragPage.locator('#apply').isVisible());
+      await dragPage.locator('#apply').click();
+      jointHint=true;
+      break;
+    }
+    await dragPage.locator('#apply').click();
+  }
+  assert(jointHint);
   await dragPage.close();
-  console.log('Double-click drag, single double-click, Undo and Redo passed.');
+  console.log('Double-click drag, Undo, Redo and joint deduction hint passed.');
 
   // Emulate an environment that does not support workers at all.
   const fallbackContext = await browser.newContext(devices['iPhone 13']);

@@ -1,5 +1,6 @@
 import {lineExists,checkLine} from './line-check.mjs';
 import {IllustrationLogic as verified} from './verified.mjs';
+import {proposeJoint,jointRefutation} from './joint.mjs';
 // -1 = 未確定, 0 = 白, 1 = 黒
 export const blank = m => Array(m.rows*m.cols).fill(-1);
 export function runs(line) {
@@ -106,9 +107,23 @@ function proposeHint(m,state,axes,autoCross=false) {
   }
   return steps.sort((a,b)=>a.level-b.level||b.changes.length-a.changes.length)[0]||null;
 }
-export function hint(m,state,axes=['行','列'],autoCross=false) {
+function proposeLogicalHint(m,state,axes,autoCross=false){
   const step=proposeHint(m,state,axes,autoCross);
+  if(step||!axes.includes('行')||!axes.includes('列'))return step;
+  return proposeJoint(m,state,candidates);
+}
+export function hint(m,state,axes=['行','列'],autoCross=false) {
+  const step=proposeLogicalHint(m,state,axes,autoCross);
   if(!step||step.conflict)return step;
+  if(step.kind==='joint'){
+    step.refutations=step.changes.map(([id,v])=>{
+      const cert=jointRefutation(m,state,step,id,v);
+      const opposite=state.slice();opposite[id]=1-v;
+      if(!checkSearchCertificate(m,opposite,null,cert))throw Error('組合せ推論の証明書が受理されませんでした。');
+      return cert;
+    });
+    return step;
+  }
   const line=m.lines.find(l=>l.axis===step.axis&&l.index===step.index);
   const marks=line.ids.map(i=>state[i]),changes=step.changes.map(([i,v])=>[line.ids.indexOf(i),v]);
   if(!checkLine(line.clue,marks,changes)||
@@ -137,6 +152,13 @@ export function trace(m,initial=blank(m),axes=['行','列']) {
 }
 function certificateSteps(m,steps,tail){
   for(const step of [...steps].reverse()){
+    if(step.kind==='joint'){
+      for(let i=step.changes.length-1;i>=0;i--){
+        const [id,v]=step.changes[i],refutation=step.refutations[i];
+        tail={ctor:'split',square:BigInt(id),whiteBranch:v===0?tail:refutation,blackBranch:v===1?tail:refutation};
+      }
+      continue;
+    }
     const line=step.axis==='行'?step.index:m.rows+step.index;
     for(const [id,value] of [...step.changes].reverse()){
       tail={ctor:'force',line:BigInt(line),position:BigInt(m.lines[line].ids.indexOf(id)),isBlack:value===1,next:tail};
@@ -239,21 +261,23 @@ export function minimumAdvancedSteps(n){
 export function generate(n,history=[]){
   if(!Number.isInteger(n)||n<5||n>15) throw Error('対応していないサイズです。');
   const minimum=minimumAdvancedSteps(n);
-  const sampleSize=n>=15?128:256;
+  const sampleSize=n>=15?192:n>=10?384:512;
+  const attemptLimit=n>=15?2200:8000;
   let best=null;
   // Rank many proposals cheaply. Only the selected puzzle is then accepted
   // through the verified deduction trace and complete search certificate.
-  for(let attempt=0;attempt<2500&&(attempt<sampleSize||!best);attempt++){
+  for(let attempt=0;attempt<attemptLimit&&(attempt<sampleSize||!best);attempt++){
     const density=.35+Math.random()*.35;
     const image=attempt<illustrations.length
       ?illustration(n):Array.from({length:n*n},()=>Math.random()<density?1:0);
     const key=signature(n,image);
     if(history.some(s=>typeof s==='string'&&s.length===key.length&&[...s].filter((v,i)=>v!==key[i]).length<=2)) continue;
-    const m=fromImage(n,n,image),log=traceWith(m,blank(m),['行','列'],proposeHint);
+    const m=fromImage(n,n,image),log=traceWith(m,blank(m),['行','列'],proposeLogicalHint);
     if(!log.solved||log.level!==3||log.state.some((v,i)=>v!==image[i])) continue;
     const advancedSteps=log.steps.filter(step=>step.level===3).length;
-    if(advancedSteps<minimum)continue;
-    const rank=advancedSteps*(n*n+1)+log.steps.length;
+    const jointSteps=log.steps.filter(step=>step.kind==='joint').length;
+    if(!jointSteps||advancedSteps<minimum)continue;
+    const rank=jointSteps*(n*n+1)**2+advancedSteps*(n*n+1)+log.steps.length;
     if(!best||rank>best.rank||(rank===best.rank&&log.score>best.score)){
       best={m,image,key,rank,advancedSteps,score:log.score};
     }
@@ -261,9 +285,13 @@ export function generate(n,history=[]){
   if(!best)throw Error('上級問題の生成に失敗しました。');
   const {m,image,key}=best,log=trace(m);
   const advancedSteps=log.steps.filter(step=>step.level===3).length;
-  if(!log.solved||log.level!==3||advancedSteps<minimum||log.state.some((v,i)=>v!==image[i])||
+  const jointSteps=log.steps.filter(step=>step.kind==='joint').length;
+  if(!log.solved||log.level!==3||!jointSteps||advancedSteps<minimum||log.state.some((v,i)=>v!==image[i])||
     !checkComplete(m,image)||!checkSearchCertificate(m,blank(m),image,certificateSteps(m,log.steps,{ctor:'answer'}))){
     throw Error('生成盤面の検査に失敗しました。');
   }
-  return {n,rowClues:m.rowClues,colClues:m.colClues,signature:key,...log,advancedSteps,answer:image};
+  return {n,rowClues:m.rowClues,colClues:m.colClues,signature:key,...log,steps:displaySteps(log.steps),advancedSteps,jointSteps,answer:image};
+}
+export function displaySteps(steps){
+  return steps.map(({refutations,...step})=>step);
 }

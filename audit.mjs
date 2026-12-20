@@ -79,25 +79,40 @@ const splitBlock=model([[2]],[[],[1],[],[1]]);
 assert.deepEqual(conflictingLines(splitBlock,[-1,1,0,1]),[0]);
 console.log('Complete search and deduction: all 3×3 clue classes passed.');
 for(const n of [5,6,7,10,15]){
-  const history=[],advancedCounts=[];
+  const history=[],advancedCounts=[],jointCounts=[];
   for(let i=0;i<8;i++){
     const p=generate(n,history),m=model(p.rowClues,p.colClues),state=blank(m);
     assert.equal(p.level,3);
     assert.equal(p.advancedSteps,p.steps.filter(step=>step.level===3).length);
     assert(p.advancedSteps>=minimumAdvancedSteps(n));
+    assert.equal(p.jointSteps,p.steps.filter(step=>step.kind==='joint').length);
+    assert(p.jointSteps>0);
     advancedCounts.push(p.advancedSteps);
+    jointCounts.push(p.jointSteps);
     assert(valid(m,p.answer));
     assert.equal(exact(m).answers.length,1);
     assert.deepEqual(trace(m).state,p.answer);
     assert(!history.includes(p.signature));
     assert.equal(signature(n,p.answer),p.signature);
     for(const s of p.steps){
-      assert.deepEqual(hint(m,state).changes,s.changes);
+      const suggestion=hint(m,state);
+      assert.deepEqual(suggestion.changes,s.changes);
+      if(s.kind==='joint'){
+        assert.equal(suggestion.kind,'joint');
+        assert.equal(hint(m,state,['行']),null);
+        assert.equal(hint(m,state,['列']),null);
+        for(let j=0;j<s.changes.length;j++){
+          const [id,v]=s.changes[j],opposite=state.slice(),correct=state.slice();
+          opposite[id]=1-v;correct[id]=v;
+          assert(checkSearchCertificate(m,opposite,null,suggestion.refutations[j]));
+          assert(!checkSearchCertificate(m,correct,null,suggestion.refutations[j]));
+        }
+      }
       for(const [id,v] of s.changes)state[id]=v;
     }
     const assisted=blank(m);applyAuto(m,assisted,['行','列']);
     assert.deepEqual(assisted,p.answer);
     history.push(p.signature);
   }
-  console.log(n+'×'+n+': upper-only generation, unique solution, history, hints, auto assist passed. Advanced steps: '+Math.min(...advancedCounts)+'–'+Math.max(...advancedCounts));
+  console.log(n+'×'+n+': upper-only generation, unique solution, history, hints, auto assist passed. Advanced steps: '+Math.min(...advancedCounts)+'–'+Math.max(...advancedCounts)+', joint steps: '+Math.min(...jointCounts)+'–'+Math.max(...jointCounts));
 }

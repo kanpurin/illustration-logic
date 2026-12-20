@@ -54,20 +54,23 @@ function render(){
  for(let r=0;r<m.rows;r++){
    const clue=m.rowClues[r].length?m.rowClues[r]:[0];
    const bad=conflicts.has(r);
-   parts.push(`<rect data-row-clue="${r}" class="clue-bg ${current?.axis==='行'&&current.index===r?'active-clue':''} ${bad?'conflict-clue':''}" x="${pad}" y="${top+r*scale}" width="${left-pad}" height="${scale}"/>`);
+   const active=current?.lines?.includes(r)||current?.axis==='行'&&current.index===r;
+   parts.push(`<rect data-row-clue="${r}" class="clue-bg ${active?'active-clue':''} ${bad?'conflict-clue':''}" x="${pad}" y="${top+r*scale}" width="${left-pad}" height="${scale}"/>`);
    clue.forEach((v,j)=>parts.push(`<text class="number ${bad?'conflict-number':''}" x="${left-(clue.length-j-.5)*clueScale}" y="${top+(r+.5)*scale}">${v}</text>`));
  }
  for(let c=0;c<m.cols;c++){
    const clue=m.colClues[c].length?m.colClues[c]:[0];
    const bad=conflicts.has(m.rows+c);
-   parts.push(`<rect data-col-clue="${c}" class="clue-bg ${current?.axis==='列'&&current.index===c?'active-clue':''} ${bad?'conflict-clue':''}" x="${left+c*scale}" y="${pad}" width="${scale}" height="${top-pad}"/>`);
+   const active=current?.lines?.includes(m.rows+c)||current?.axis==='列'&&current.index===c;
+   parts.push(`<rect data-col-clue="${c}" class="clue-bg ${active?'active-clue':''} ${bad?'conflict-clue':''}" x="${left+c*scale}" y="${pad}" width="${scale}" height="${top-pad}"/>`);
    clue.forEach((v,j)=>parts.push(`<text class="number ${bad?'conflict-number':''}" x="${left+(c+.5)*scale}" y="${top-(clue.length-j-.5)*clueScale}">${v}</text>`));
  }
  for(let r=0;r<m.rows;r++)for(let c=0;c<m.cols;c++){
    const id=r*m.cols+c,x=left+c*scale,y=top+r*scale,v=state[id];
    const cls=current?.changes.some(a=>a[0]===id)?'target':current?.scope.includes(id)?'premise':'';
    const bad=conflicts.has(r)||conflicts.has(m.rows+c);
-   parts.push(`<g data-cell="${id}" class="square ${cls} ${bad?'conflict-cell':''}" tabindex="0" role="button" aria-label="${r+1}行${c+1}列 ${v===1?'黒':v===0?'白':'未確定'}"><rect class="tile ${v===1?'filled':''}" x="${x}" y="${y}" width="${scale}" height="${scale}"/>${v===0?`<path class="cross" d="M${x+13} ${y+13}l14 14m0 -14l-14 14"/>`:''}</g>`);
+   const corner=current?.corners?.includes(id)?'joint-corner':'';
+   parts.push(`<g data-cell="${id}" class="square ${cls} ${corner} ${bad?'conflict-cell':''}" tabindex="0" role="button" aria-label="${r+1}行${c+1}列 ${v===1?'黒':v===0?'白':'未確定'}"><rect class="tile ${v===1?'filled':''}" x="${x}" y="${y}" width="${scale}" height="${scale}"/>${v===0?`<path class="cross" d="M${x+13} ${y+13}l14 14m0 -14l-14 14"/>`:''}</g>`);
  }
  for(let r=0;r<=m.rows;r++)if(r%5===0||r===m.rows)parts.push(`<path class="major" d="M${left} ${top+r*scale}h${m.cols*scale}"/>`);
  for(let c=0;c<=m.cols;c++)if(c%5===0||c===m.cols)parts.push(`<path class="major" d="M${left+c*scale} ${top}v${m.rows*scale}"/>`);
@@ -158,7 +161,7 @@ function displayLog(steps){
 }
 function load(p){
  m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;autoCrosses.clear();clearConflictTiming();close();auto();
- $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
+ $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・組合せ推論 '+p.jointSteps+'手・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
  past.push(p.signature);past=past.slice(-128);try{localStorage.setItem('illustration-logic-history',JSON.stringify(past))}catch{}
 }
 function stopJob(){
