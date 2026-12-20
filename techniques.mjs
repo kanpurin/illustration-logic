@@ -16,15 +16,39 @@ const spanText=({start,end})=>end===start+1?`${start+1}番`:`${start+1}〜${end}
 const contains=(block,run)=>block.start<=run.start&&block.end>=run.end;
 const sameBlock=(blocks,left,right)=>blocks.some(b=>contains(b,left)&&contains(b,right));
 
-export function explainLine(line,marks,placements,changes){
+// Simple overlap uses the clues and white barriers alone. Known black
+// squares are handled by the more specific anchoring/ownership rules below.
+function simpleStarts(clue,marks){
+  const earliest=[],latest=[];
+  let start=0;
+  for(const length of clue){
+    while(marks.slice(start,start+length).includes(0))start++;
+    earliest.push(start);
+    start+=length+1;
+  }
+  let end=marks.length;
+  for(let i=clue.length-1;i>=0;i--){
+    const length=clue[i];
+    while(marks.slice(end-length,end).includes(0))end--;
+    latest[i]=end-length;
+    end-=length+1;
+  }
+  return {earliest,latest};
+}
+
+export function explainLine(line,marks,placements,changes,alternatives=false){
   const {clue,ids}=line,n=marks.length;
-  const pending=new Map(changes.map(([id,value])=>[ids.indexOf(id),value]));
+  const eligible=new Map(changes.map(([id,value])=>[ids.indexOf(id),value]));
+  const pending=new Map(eligible);
   const techniques=[];
   function claim(name,reason,positions,value){
     const applied=[];
+    // When comparing the dependence on techniques, collect overlapping
+    // witnesses too, so removing one method leaves every alternative intact.
+    const available=alternatives?eligible:pending;
     for(const i of positions){
-      if(!pending.has(i)||(value!==undefined&&pending.get(i)!==value))continue;
-      applied.push([i,pending.get(i)]);
+      if(!available.has(i)||(value!==undefined&&available.get(i)!==value))continue;
+      applied.push([i,available.get(i)]);
       pending.delete(i);
     }
     if(applied.length)techniques.push({name,reason,changes:applied.map(([i,v])=>[ids[i],v])});
@@ -36,7 +60,7 @@ export function explainLine(line,marks,placements,changes){
   else if(packed===n)claim('ぴったり入る配置',`黒マス${total}個と区切り${clue.length-1}個で全長${n}マスを使い切る。`,range(0,n));
   else if(filled===total)claim('残りの白マス',`必要な黒マス${total}個がすでに埋まっている。`,range(0,n),0);
 
-  if(pending.size){
+  if(pending.size||alternatives&&clue.length){
     const blocks=placements.map(p=>intervals(p,v=>v===1));
     const blackRuns=intervals(marks,v=>v===1);
     const segments=intervals(marks,v=>v!==0);
@@ -98,9 +122,16 @@ export function explainLine(line,marks,placements,changes){
         claim('数字と黒マスの対応',`${spanText(run)}は必ず${owner+1}番目の数字${clue[owner]}に属し、そのブロックが共通して覆うマスは黒。`,range(domain.latest,domain.firstEnd),1);
       }
     }
-    // Overlap the leftmost and rightmost positions of each ordered clue.
+    const {earliest,latest}=simpleStarts(clue,marks);
+    const simpleOverlap=new Set();
+    clue.forEach((length,k)=>{
+      const overlap=range(latest[k],earliest[k]+length);
+      overlap.forEach(id=>simpleOverlap.add(id));
+      claim('重なり',`${k+1}番目の数字${length}を、×を越えずに両端へ寄せると開始位置は${earliest[k]+1}〜${latest[k]+1}番。重なる部分は黒。`,overlap,1);
+    });
     domains.forEach((domain,k)=>{
-      claim('重なり',`${k+1}番目の数字${clue[k]}の開始位置は${domain.earliest+1}〜${domain.latest+1}番。どちらに寄せても重なる部分は黒。`,range(domain.latest,domain.firstEnd),1);
+      const constrained=range(domain.latest,domain.firstEnd).filter(i=>!simpleOverlap.has(i));
+      claim('黒マスによる配置範囲の制限',`既知の黒マスと数字の順序により、${k+1}番目の数字${clue[k]}の開始範囲が${domain.earliest+1}〜${domain.latest+1}番まで狭まり、共通部分が黒になる。`,constrained,1);
     });
     const unreachable=range(0,n).filter(i=>domains.every(d=>i<d.earliest||i>=d.lastEnd));
     claim('届かないマス', 'どの数字のブロックも届かない位置なので白。',unreachable,0);
@@ -108,6 +139,12 @@ export function explainLine(line,marks,placements,changes){
       placements.length===1?'条件を満たす配置が一通りに定まっている。':'残ったすべての配置で同じ色になる。',
       [...pending.keys()]);
   }
+  if(alternatives)return {techniques};
+  return formatLineExplanation(line,techniques);
+}
+
+export function formatLineExplanation(line,techniques){
+  const {clue,ids}=line;
   const names=[...new Set(techniques.map(t=>t.name))];
   const text=techniques.map(t=>{
     const target=t.changes.map(([id,v])=>`${ids.indexOf(id)+1}番を${v?'黒':'白'}`).join('、');

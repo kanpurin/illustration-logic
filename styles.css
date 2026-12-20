@@ -32,6 +32,7 @@ button,select,input,label,summary,a{touch-action:manipulation}
 .technique-guide{margin:12px 0 0}
 .technique-guide dt{font-weight:650;margin-top:10px}
 .technique-guide dd{margin:2px 0 0;color:#526178}
+.difficulty-meta{font-size:13px;color:#526178;font-weight:600;margin:-12px 0 14px}
 .major{stroke:#536078;stroke-width:2;fill:none;pointer-events:none}
 .clue-bg{fill:#f5f7fb;stroke:#dce2eb;stroke-width:1}
 .clue-bg.active-clue{fill:#d5e7fb}

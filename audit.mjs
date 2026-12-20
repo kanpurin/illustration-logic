@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps,conflictingLines} from './engine.mjs';
+import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps,conflictingLines,minimumTechniqueVariety,minimumRequiredKinds,techniqueProfile,techniqueDependence} from './engine.mjs';
 import {lineExists,checkLine} from './line-check.mjs';
 import {IllustrationLogic as verified} from './verified.mjs';
 import {explainLine} from './techniques.mjs';
@@ -28,6 +28,7 @@ const namedFixtures=[
   ['黒マスの連結',[3],[1,-1,1,-1]],
   ['黒マスの分離',[4,3],[-1,-1,1,1,1,-1,1,-1,-1]],
   ['数字と黒マスの対応',[3,3,1],[-1,1,-1,-1,0,-1,1,-1,0,1]],
+  ['黒マスによる配置範囲の制限',[1,1,2],[1,-1,-1,-1,1,-1,-1]],
   ['×で区切られた区間の確定',[1,4],[-1,-1,0,-1,1,0,-1,-1,-1,-1]],
   ['届かないマス',[1,4],[-1,-1,0,-1,1,0,-1,-1,-1,-1]],
 ];
@@ -40,7 +41,7 @@ for(const [name,clue,marks] of namedFixtures){
   assert.deepEqual(explanation.techniques.flatMap(rule=>rule.changes).map(key).sort(),forced.map(key).sort());
   for(const rule of explanation.techniques)assert(checkLine(clue,marks,rule.changes));
 }
-console.log('Named nonogram techniques: 12 witnesses passed.');
+console.log('Named nonogram techniques: 13 witnesses passed.');
 assert(checkLine([2],[-1,-1],[[0,1]]));
 assert(!checkLine([2],[-1,-1],[[0,0]]));
 assert(!checkLine([1],[-1,-1],[[0,1]]));
@@ -111,7 +112,7 @@ assert.equal(edgeStep.lines.length,5);
 assert(edgeStep.changes.every(([i,v])=>edgeImage[i]===v));
 console.log('Complete search and deduction: all 3×3 clue classes passed.');
 for(const n of [5,6,7,10,15]){
-  const history=[],advancedCounts=[],jointCounts=[];
+  const history=[],advancedCounts=[],jointCounts=[],varieties=[],minimumKinds=[];
   for(let i=0;i<8;i++){
     const p=generate(n,history),m=model(p.rowClues,p.colClues),state=blank(m);
     assert.equal(p.level,3);
@@ -120,8 +121,21 @@ for(const n of [5,6,7,10,15]){
     assert.equal(p.jointSteps,p.steps.filter(step=>step.kind==='joint').length);
     assert(p.jointSteps>0);
     assert.equal(p.edgeSteps,p.steps.filter(step=>step.rule==='edge').length);
+    assert(p.namedOnly);
+    assert(p.minimumKinds>=minimumRequiredKinds(n));
+    assert(p.techniquesUsed.length>=minimumTechniqueVariety(n));
+    assert.deepEqual(techniqueProfile(m,p.steps),p.techniquesUsed);
+    assert(!p.steps.some(step=>step.techniques?.some(t=>t.name==='配置候補の絞り込み')));
+    if(i===0){
+      const dependence=techniqueDependence(m,p.techniquesUsed);
+      assert.equal(dependence.minimumKinds,p.minimumKinds);
+      assert(dependence.namedOnly);
+      assert.deepEqual(dependence.required,p.requiredTechniques);
+    }
     advancedCounts.push(p.advancedSteps);
     jointCounts.push(p.jointSteps);
+    varieties.push(p.techniquesUsed.length);
+    minimumKinds.push(p.minimumKinds);
     assert(valid(m,p.answer));
     assert.equal(exact(m).answers.length,1);
     assert.deepEqual(trace(m).state,p.answer);
@@ -164,5 +178,5 @@ for(const n of [5,6,7,10,15]){
     assert.deepEqual(assisted,p.answer);
     history.push(p.signature);
   }
-  console.log(n+'×'+n+': upper-only generation, unique solution, history, hints, auto assist passed. Advanced steps: '+Math.min(...advancedCounts)+'–'+Math.max(...advancedCounts)+', joint steps: '+Math.min(...jointCounts)+'–'+Math.max(...jointCounts));
+  console.log(n+'×'+n+': upper-only generation, unique solution, history, hints, auto assist passed. Named variety: '+Math.min(...varieties)+'–'+Math.max(...varieties)+', required kinds: '+Math.min(...minimumKinds)+'–'+Math.max(...minimumKinds)+', advanced steps: '+Math.min(...advancedCounts)+'–'+Math.max(...advancedCounts)+', joint steps: '+Math.min(...jointCounts)+'–'+Math.max(...jointCounts));
 }

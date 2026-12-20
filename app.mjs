@@ -3,6 +3,7 @@ import {model,blank,valid,hint,applyAuto,conflictingLines} from './engine.mjs';
 const root=document.querySelector('#app'),solver=location.pathname.endsWith('solver.html'),$=id=>document.getElementById(id);
 root.innerHTML=`<header><span class="brand">◇</span><h1>イラストロジック${solver?' ソルバー':''}</h1><span id="difficulty" class="badge">準備中</span></header>
 <p class="intro">縦と横の数字を手がかりに、マスを塗ってイラストを完成させましょう。</p>
+<p id="difficultyMeta" class="difficulty-meta" hidden></p>
 ${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に行の数字、空行の下に列の数字を1行ずつ入力してください。数字は空白で区切り、数字がない行・列は 0 と入力します。</p><textarea id="input">1\n3\n5\n3\n1\n\n1\n3\n5\n3\n1</textarea><div class="actions"><button class="primary">解く</button><button type="button" id="cancel">中止</button></div></form><p id="solverStatus" role="status"></p>':''}
 <div class="toolbar"><span id="remaining"></span>${solver?'':'<select id="size" aria-label="盤面サイズ"><option value="5">5 × 5</option><option value="6" selected>6 × 6</option><option value="7">7 × 7</option><option value="10">10 × 10</option><option value="15">15 × 15</option></select>'}<button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button><button id="reset">リセット</button></div>
 <div id="board" aria-label="盤面"></div><p id="status" role="status"></p>
@@ -20,9 +21,11 @@ ${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に
 <dt>完成ブロックの両端</dt><dd>まとまりが完成していれば、その直前・直後は白になります。</dd>
 <dt>黒マスの連結・分離</dt><dd>2つのまとまりが同じ数字なら間を黒にし、別の数字で間が1マスなら×にします。</dd>
 <dt>数字との対応・区間の確定</dt><dd>黒マスがどの数字に属するかを判断し、×で分けられた区間の配置を絞ります。</dd>
+<dt>黒マスによる配置範囲の制限</dt><dd>既知の黒マスと数字の順序で、他のブロックも置き場所が限られます。</dd>
 <dt>短い区間・届かないマス</dt><dd>どのブロックも入らない場所は白です。</dd>
 <dt>行・列の組合せ</dt><dd>2行・2列の交差マスを比較し、一致する配置を探します。</dd>
 <dt>盤端の隣接ライン推論</dt><dd>端と隣のラインを3本の交差ラインに照らし合わせ、両立する配置だけを残します。</dd>
+<dt>定石制限テスト</dt><dd>基本ルールに加えて、使える追加定石を少数に制限して解き直します。必要種類数は、このテストで解ける最小種類数の下限です。</dd>
 </dl></details>
 <details id="proof"><summary>論理的な推論ログ</summary><ol id="proofList"></ol></details>
 <footer><a href="./${solver?'index':'solver'}.html">${solver?'ゲームに戻る':'盤面を入力して解く'}</a> · <a href="https://github.com/kanpurin/illustration-logic">GitHub</a> · <a href="./LICENSE">Apache-2.0</a></footer>`;
@@ -172,7 +175,11 @@ function displayLog(steps){
 }
 function load(p){
  m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;autoCrosses.clear();clearConflictTiming();close();auto();
- $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・組合せ推論 '+p.jointSteps+'手・盤端の隣接ライン推論 '+p.edgeSteps+'手・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
+ const kinds=p.minimumKinds===5?'5種類以上':'最低'+p.minimumKinds+'種類';
+ $('difficulty').textContent=labels[p.level];
+ $('difficulty').title='推論スコア '+p.score+'・組合せ推論 '+p.jointSteps+'手・盤端の隣接ライン推論 '+p.edgeSteps+'手・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手・単独除外で行き詰まる定石 '+p.requiredTechniques.length+'種類';
+ $('difficultyMeta').textContent='使用する追加定石 '+p.techniquesUsed.length+'種類 · 制限テストで'+kinds+'必要';
+ $('difficultyMeta').hidden=false;displayLog(p.steps);render();
  past.push(p.signature);past=past.slice(-128);try{localStorage.setItem('illustration-logic-history',JSON.stringify(past))}catch{}
 }
 function stopJob(){

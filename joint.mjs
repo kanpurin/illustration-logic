@@ -82,7 +82,8 @@ function proposeEdgeJoint(m,state,projected){
   return null;
 }
 
-export function proposeJoint(m,state,enumerate){
+export function proposeJoint(m,state,enumerate,{rectangle=true,edge=true}={}){
+  if(!rectangle&&!edge)return null;
   const projected=[];
   let totalPlacements=0;
   for(const line of m.lines){
@@ -94,7 +95,7 @@ export function proposeJoint(m,state,enumerate){
     projected.push({placements,masks:pairMasks(placements,line.ids.length)});
   }
   const rows=projected.slice(0,m.rows),cols=projected.slice(m.rows);
-  for(let r1=0;r1<m.rows;r1++)for(let r2=r1+1;r2<m.rows;r2++){
+  if(rectangle)for(let r1=0;r1<m.rows;r1++)for(let r2=r1+1;r2<m.rows;r2++){
     for(let c1=0;c1<m.cols;c1++)for(let c2=c1+1;c2<m.cols;c2++){
       const corners=[r1*m.cols+c1,r1*m.cols+c2,r2*m.cols+c1,r2*m.cols+c2];
       if(corners.some(id=>state[id]!==-1))continue;
@@ -127,7 +128,7 @@ export function proposeJoint(m,state,enumerate){
         count:possible.length};
     }
   }
-  return proposeEdgeJoint(m,state,projected);
+  return edge?proposeEdgeJoint(m,state,projected):null;
 }
 
 // A local proof tree enumerates only the selected four or six intersections.

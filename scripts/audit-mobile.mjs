@@ -38,6 +38,7 @@ try {
   await page.locator('#board svg').waitFor({ timeout: 30000 });
   assert.equal(await page.locator('#difficulty').textContent(),'上級');
   assert.match(await page.locator('#difficulty').getAttribute('title'),/組合せ推論 [1-9]\d*手/);
+  assert.match(await page.locator('#difficultyMeta').textContent(),/使用する追加定石 [6-9]|使用する追加定石 1[0-2]/);
   assert(await page.locator('#autoCross').isChecked());
   assert.equal(await page.locator('.tile.filled').count(),0);
   await page.locator('#autoCross').uncheck();
@@ -73,6 +74,7 @@ try {
   await page.locator('[data-cell="224"]').waitFor({timeout:30000});
   assert.equal(await page.locator('#difficulty').textContent(),'上級');
   assert.match(await page.locator('#difficulty').getAttribute('title'),/組合せ推論 [1-9]\d*手/);
+  assert.match(await page.locator('#difficultyMeta').textContent(),/5種類以上必要/);
   assert(await page.locator('#new').isEnabled());
   console.log('Mobile WebKit advanced 15×15 generation passed.');
   await page.goto(new URL('solver.html',url).href);
@@ -185,6 +187,7 @@ try {
   await dragPage.locator('#size').selectOption('5');
   await dragPage.locator('#new:not([disabled])').waitFor({timeout:30000});
   assert.equal(await dragPage.locator('[data-cell]').count(),25);
+  assert.match(await dragPage.locator('#difficultyMeta').textContent(),/最低[34]種類必要|5種類以上必要/);
   await dragPage.locator('#autoCross').check();
   await dragPage.locator('#auto').check();
   await dragPage.locator('#autoColumn').check();
