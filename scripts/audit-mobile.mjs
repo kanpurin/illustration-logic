@@ -74,6 +74,18 @@ try {
   assert(await page.locator('#new').isEnabled());
   console.log('Mobile WebKit advanced 15×15 generation passed.');
   await page.goto(new URL('solver.html',url).href);
+  await page.locator('#input').fill('2\n1 1\n\n2\n1\n1');
+  await page.getByRole('button',{name:'解く',exact:true}).tap();
+  await page.getByText('唯一解',{exact:true}).waitFor({timeout:30000});
+  assert(await page.locator('#autoCross').isChecked());
+  await page.locator('#reset').tap();
+  assert.equal(await page.locator('#board .cross').count(),0);
+  await page.locator('[data-cell="0"] rect').tap();
+  assert.equal(await page.locator('#board .cross').count(),0);
+  await page.locator('[data-cell="1"] rect').tap();
+  assert.equal(await page.locator('#board .cross').count(),2);
+  assert.equal(await page.locator('[data-cell="2"] .cross').count(),1);
+  assert.equal(await page.locator('[data-cell="4"] .cross').count(),1);
   await page.locator('#input').fill('1\n1\n\n1\n1');
   await page.getByRole('button',{name:'解く',exact:true}).tap();
   await page.getByText('複数解',{exact:true}).waitFor({timeout:30000});

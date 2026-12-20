@@ -66,7 +66,9 @@ export function conflictingLines(m,state){
     lineExists(line.clue,line.ids.map(id=>state[id]))?[]:[index]);
 }
 function analyze(line,state,values) {
-  const marks=line.ids.map(i=>state[i]), possibilities=candidates(line.clue,marks);
+  const marks=line.ids.map(i=>state[i]);
+  if(!values.length&&lineExists(line.clue,marks))return null;
+  const possibilities=values.length?candidates(line.clue,marks):[];
   if(!possibilities.length) {
     if(lineExists(line.clue,marks)||!verified.conflictFast(line.clue,marks.map(v=>v+1)))throw Error('矛盾の検査に失敗しました。');
     return {conflict:true,axis:line.axis,index:line.index};
@@ -90,10 +92,14 @@ function analyze(line,state,values) {
     cases:possibilities.slice(0,12).map(p=>p.map(v=>v?'■':'×').join(' ')),
     count:possibilities.length};
 }
+function completedBlackRuns(line,state){
+  const actual=runs(line.ids.map(id=>state[id]));
+  return actual.length===line.clue.length&&actual.every((length,i)=>length===line.clue[i]);
+}
 function proposeHint(m,state,axes,autoCross=false) {
   const steps=[];
   for(const line of m.lines){
-    const values=axes.includes(line.axis)?[0,1]:autoCross?[0]:[];
+    const values=axes.includes(line.axis)?[0,1]:autoCross&&completedBlackRuns(line,state)?[0]:[];
     const step=analyze(line,state,values);
     if(step?.conflict) return step;
     if(step) steps.push(step);
