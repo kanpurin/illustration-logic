@@ -1,0 +1,229 @@
+import {runPuzzleJob} from './jobs.mjs';
+import {model,blank,valid,hint,applyAuto} from './engine.mjs';
+const root=document.querySelector('#app'),solver=location.pathname.endsWith('solver.html'),$=id=>document.getElementById(id);
+root.innerHTML=`<header><span class="brand">◇</span><h1>イラストロジック${solver?' ソルバー':''}</h1><span id="difficulty" class="badge">準備中</span></header>
+<p class="intro">縦と横の数字を手がかりに、マスを塗ってイラストを完成させましょう。</p>
+${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に行の数字、空行の下に列の数字を1行ずつ入力してください。数字は空白で区切り、数字がない行・列は 0 と入力します。</p><textarea id="input">1\n3\n5\n3\n1\n\n1\n3\n5\n3\n1</textarea><div class="actions"><button class="primary">解く</button><button type="button" id="cancel">中止</button></div></form><p id="solverStatus" role="status"></p>':''}
+<div class="toolbar"><span id="remaining"></span>${solver?'':'<select id="size" aria-label="盤面サイズ"><option value="5">5 × 5</option><option value="6" selected>6 × 6</option><option value="7">7 × 7</option><option value="10">10 × 10</option><option value="15">15 × 15</option></select>'}<button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button><button id="reset">リセット</button></div>
+<div id="board" aria-label="盤面"></div><p id="status" role="status"></p>
+<div class="mode" aria-label="入力モード"><button id="fillMode" aria-pressed="true">■ 黒</button><button id="crossMode" aria-pressed="false">× 白</button><button id="eraseMode" aria-pressed="false">消去</button></div>
+<div class="actions"><button id="hint" aria-expanded="false" aria-controls="hintPanel">ヒント</button><button id="new" class="primary">${solver?'解答を表示':'新しい問題'}</button></div>
+<label class="option"><input type="checkbox" id="auto">行の数字から確定するマスを自動補助</label>
+<label class="option"><input type="checkbox" id="autoColumn">列の数字から確定するマスを自動補助</label>
+<section id="hintPanel" hidden><p id="hintText"></p><ol id="hintCases" class="hint-cases" hidden></ol><button id="apply">反映する</button> <button id="closeHint">閉じる</button></section>
+<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>自動補助をオンにすると、行や列で確定した黒・白マスが自動で反映されます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
+<details id="proof"><summary>論理的な推論ログ</summary><ol id="proofList"></ol></details>
+<footer><a href="./${solver?'index':'solver'}.html">${solver?'ゲームに戻る':'盤面を入力して解く'}</a> · <a href="https://github.com/kanpurin/illustration-logic">GitHub</a> · <a href="./LICENSE">Apache-2.0</a></footer>`;
+let m,state=[],undo=[],redo=[],current=null,mode=1,worker=null,fallbackTimer=null,fallbackMode=false,ready=null,waiting=false,serial=0,drag=null,lastTap=null,answer=null,conflict=false;
+let past=[];try{past=JSON.parse(localStorage.getItem('illustration-logic-history')||'[]');if(!Array.isArray(past))past=[];}catch{}
+const labels=['','初級','中級','上級'];
+function render(){
+ if(!m)return;
+ const scale=40,clueScale=24,pad=8;
+ const left=Math.max(1,...m.rowClues.map(a=>a.length))*clueScale+pad;
+ const top=Math.max(1,...m.colClues.map(a=>a.length))*clueScale+pad;
+ const w=left+m.cols*scale+pad,h=top+m.rows*scale+pad,parts=[];
+ for(let r=0;r<m.rows;r++){
+   const clue=m.rowClues[r].length?m.rowClues[r]:[0];
+   parts.push(`<rect class="clue-bg ${current?.axis==='行'&&current.index===r?'active-clue':''}" x="${pad}" y="${top+r*scale}" width="${left-pad}" height="${scale}"/>`);
+   clue.forEach((v,j)=>parts.push(`<text class="number" x="${left-(clue.length-j-.5)*clueScale}" y="${top+(r+.5)*scale}">${v}</text>`));
+ }
+ for(let c=0;c<m.cols;c++){
+   const clue=m.colClues[c].length?m.colClues[c]:[0];
+   parts.push(`<rect class="clue-bg ${current?.axis==='列'&&current.index===c?'active-clue':''}" x="${left+c*scale}" y="${pad}" width="${scale}" height="${top-pad}"/>`);
+   clue.forEach((v,j)=>parts.push(`<text class="number" x="${left+(c+.5)*scale}" y="${top-(clue.length-j-.5)*clueScale}">${v}</text>`));
+ }
+ for(let r=0;r<m.rows;r++)for(let c=0;c<m.cols;c++){
+   const id=r*m.cols+c,x=left+c*scale,y=top+r*scale,v=state[id];
+   const cls=current?.changes.some(a=>a[0]===id)?'target':current?.scope.includes(id)?'premise':'';
+   parts.push(`<g data-cell="${id}" class="square ${cls}" tabindex="0" role="button" aria-label="${r+1}行${c+1}列 ${v===1?'黒':v===0?'白':'未確定'}"><rect class="tile ${v===1?'filled':''}" x="${x}" y="${y}" width="${scale}" height="${scale}"/>${v===0?`<path class="cross" d="M${x+13} ${y+13}l14 14m0 -14l-14 14"/>`:''}</g>`);
+ }
+ for(let r=0;r<=m.rows;r++)if(r%5===0||r===m.rows)parts.push(`<path class="major" d="M${left} ${top+r*scale}h${m.cols*scale}"/>`);
+ for(let c=0;c<=m.cols;c++)if(c%5===0||c===m.cols)parts.push(`<path class="major" d="M${left+c*scale} ${top}v${m.rows*scale}"/>`);
+ $('board').innerHTML=`<svg viewBox="0 0 ${w} ${h}" aria-label="イラストロジック盤面">${parts.join('')}</svg>`;
+ const total=m.rowClues.flat().reduce((a,b)=>a+b,0),count=state.filter(v=>v===1).length;
+ const done=valid(m,state);
+ $('remaining').textContent='黒マス '+count+' / '+total;
+ $('status').textContent=conflict?'数字と記入済みのマスに矛盾があります。':done?'クリア！ おめでとうございます。':'タップで黒、ダブルタップで×';
+ $('undo').disabled=!!drag||!undo.length;$('redo').disabled=!!drag||!redo.length;$('hint').disabled=done;
+}
+function close(){current=null;$('hintPanel').hidden=true;$('hint').setAttribute('aria-expanded','false')}
+function auto(){if(!m)return;const axes=[];if($('auto').checked)axes.push('行');if($('autoColumn').checked)axes.push('列');conflict=applyAuto(m,state,axes).conflict;}
+function snapshot(){return {state:state.slice(),conflict}}
+function save(){undo.push(snapshot());redo=[];lastTap=null;close();}
+function finish(){auto();render();}
+function setMode(v){mode=v;lastTap=null;for(const [id,value] of Object.entries({fillMode:1,crossMode:0,eraseMode:-1}))$(id).setAttribute('aria-pressed',v===value)}
+$('fillMode').onclick=()=>setMode(1);$('crossMode').onclick=()=>setMode(0);$('eraseMode').onclick=()=>setMode(-1);
+function cellAt(x,y){return document.elementFromPoint(x,y)?.closest('[data-cell]')?.dataset.cell}
+$('board').addEventListener('pointerdown',e=>{
+ if(!m||e.button!==0||drag)return;
+ const i=cellAt(e.clientX,e.clientY);if(i==null)return;e.preventDefault();const id=+i;
+ const doubleTap=mode===1&&lastTap&&lastTap.i===id&&performance.now()-lastTap.time<320;
+ const before=doubleTap?lastTap.before:state.slice();
+ if(doubleTap){
+   state=before.slice();lastTap=null;close();
+ }else save();
+ const selected=doubleTap?0:mode;
+ const value=state[id]===selected?-1:selected;
+ drag={id:e.pointerId,seen:new Set([id]),value,start:id,before,moved:false,doubleTap};
+ $('board').setPointerCapture(e.pointerId);state[id]=value;render();
+});
+$('board').addEventListener('pointermove',e=>{
+ if(!drag||drag.id!==e.pointerId)return;const i=cellAt(e.clientX,e.clientY);
+ if(i==null||drag.seen.has(+i))return;
+ drag.seen.add(+i);drag.moved=true;state[+i]=drag.value;render();
+});
+function end(e){if(!drag||drag.id!==e.pointerId)return;lastTap=!drag.doubleTap&&!drag.moved&&e.type==='pointerup'?{i:drag.start,time:performance.now(),before:drag.before}:null;drag=null;finish();}
+$('board').addEventListener('pointerup',end);$('board').addEventListener('pointercancel',end);
+$('board').addEventListener('contextmenu',e=>{e.preventDefault();const i=e.target.closest('[data-cell]')?.dataset.cell;if(i==null)return;save();state[i]=state[i]===0?-1:0;finish();});
+$('board').addEventListener('keydown',e=>{
+ if(!['Enter',' ','Delete','Backspace'].includes(e.key))return;
+ const i=e.target.closest('[data-cell]')?.dataset.cell;if(i==null)return;e.preventDefault();save();
+ const v=e.key==='Enter'?1:e.key===' '?0:-1;state[i]=state[i]===v?-1:v;finish();
+ $('board').querySelector('[data-cell="'+i+'"]')?.focus();
+});
+function restore(from,to){
+ if(drag||!from.length)return;
+ to.push(snapshot());
+ const previous=from.pop();state=previous.state;conflict=previous.conflict;
+ lastTap=null;close();render();
+}
+$('undo').onclick=()=>restore(undo,redo);
+$('redo').onclick=()=>restore(redo,undo);
+$('reset').onclick=()=>{if(!m)return;save();state=blank(m);finish();};
+for(const id of ['auto','autoColumn'])$(id).onchange=()=>{if(!m)return;if($(id).checked){save();finish()}else{conflict=false;render()}};
+function show(h){
+ current=h;$('hintText').textContent=h?h.name+' — '+h.text:'現在の盤面から確定できる一手は見つかりませんでした。';
+ const cases=$('hintCases');cases.replaceChildren();cases.hidden=!h?.cases?.length;
+ for(const item of h?.cases||[]){const li=document.createElement('li');li.textContent=item;cases.append(li)}
+ $('apply').hidden=!h;$('hintPanel').hidden=false;$('hint').setAttribute('aria-expanded','true');render();
+}
+$('hint').onclick=()=>{if(!m)return;if(!$('hintPanel').hidden){close();render();return}const h=hint(m,state);if(h?.conflict){show(null);$('hintText').textContent='盤面の数字や記入済みのマスに矛盾があります。';return}show(h)};
+$('apply').onclick=()=>{if(!current)return;const h=current;save();for(const [i,v] of h.changes)state[i]=v;finish()};
+$('closeHint').onclick=()=>{close();render()};
+function displayLog(steps){
+ $('proofList').replaceChildren();
+ for(const h of steps){
+   const li=document.createElement('li');li.textContent=h.name+' — '+h.text+'（'+h.changes.length+'マス）';
+   if(h.cases?.length){const detail=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ol');summary.textContent='配置候補（最大12通り）';for(const text of h.cases){const row=document.createElement('li');row.textContent=text;list.append(row)}detail.append(summary,list);li.append(detail)}
+   $('proofList').append(li);
+ }
+}
+function load(p){
+ m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;close();auto();
+ $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score;displayLog(p.steps);render();
+ past.push(p.signature);past=past.slice(-128);try{localStorage.setItem('illustration-logic-history',JSON.stringify(past))}catch{}
+}
+function stopJob(){
+ serial++;
+ worker?.terminate();
+ worker=null;
+ if(fallbackTimer!==null)clearTimeout(fallbackTimer);
+ fallbackTimer=null;
+}
+function startJob(job,onResult){
+ stopJob();
+ const id=serial;
+ let fellBack=false;
+ const complete=data=>{
+   if(id!==serial)return;
+   worker?.terminate();worker=null;
+   fallbackTimer=null;
+   onResult(data);
+ };
+ const onFallback=event=>{
+   if(id!==serial||fellBack)return;
+   fellBack=true;
+   if(event?.preventDefault)event.preventDefault();
+   worker?.terminate();worker=null;
+   fallbackMode=true;
+   // Keep the UI responsive when background workers are unavailable.
+   if(job.type==='generate'&&!waiting)return;
+   $('status').textContent='互換モードで計算中…';
+   fallbackTimer=setTimeout(()=>{
+     if(id!==serial)return;
+     fallbackTimer=null;
+     complete(runPuzzleJob(job));
+   },20);
+ };
+ if(fallbackMode){onFallback();return}
+ try{
+   worker=typeof __ILLUSTRATION_WORKER_URL__!=='undefined'
+     ?new Worker(__ILLUSTRATION_WORKER_URL__)
+     :new Worker('./worker.mjs',{type:'module'});
+   worker.onmessage=({data})=>data.error?onFallback():complete(data);
+   worker.onerror=onFallback;
+   worker.onmessageerror=onFallback;
+   worker.postMessage(job);
+ }catch(error){onFallback(error)}
+}
+function request(){
+ const n=+$('size').value;
+ ready=null;
+ startJob({type:'generate',n,history:past,level:0},data=>{
+   if(data.error){
+     waiting=false;
+     $('new').disabled=false;
+     $('status').textContent='問題を生成できませんでした。「新しい問題」で再試行できます。';
+     return;
+   }
+   ready=data.puzzle;
+   if(waiting){
+     waiting=false;
+     load(ready);
+     $('new').disabled=false;
+     request();
+   }
+ });
+}
+function next(){
+ if(ready){load(ready);request();return}
+ waiting=true;
+ $('new').disabled=true;
+ $('status').textContent='問題を生成中…';
+ if(!worker&&fallbackTimer===null)request();
+}
+if(!solver){
+ $('new').onclick=next;
+ $('size').onchange=()=>{
+   waiting=true;ready=null;
+   $('new').disabled=true;
+   $('status').textContent='問題を生成中…';
+   request();
+ };
+ $('new').disabled=true;waiting=true;
+ $('status').textContent='問題を生成中…';
+ request();
+}
+
+else {
+ $('difficulty').textContent='自由入力';
+ $('new').onclick=()=>{if(!answer)return;save();state=answer.slice();finish()};
+ $('cancel').onclick=()=>{stopJob();$('solverStatus').textContent='中止しました。'};
+ $('form').onsubmit=e=>{
+   e.preventDefault();
+   let rowClues,colClues;
+   try{
+     const groups=$('input').value.trim().split(/\r?\n\s*\r?\n/);
+     if(groups.length!==2)throw Error('行と列の間に空行を入れてください。');
+     const parse=group=>group.split(/\r?\n/).map(line=>{
+       const s=line.trim();
+       if(s==='0')return [];
+       if(!/^\d+(?:\s+\d+)*$/.test(s))throw Error('数字を空白で区切ってください。');
+       return s.split(/\s+/).map(Number);
+     });
+     rowClues=parse(groups[0]);colClues=parse(groups[1]);
+     m=model(rowClues,colClues);
+   }catch(error){$('solverStatus').textContent=error.message;return;}
+   state=blank(m);undo=[];redo=[];lastTap=null;drag=null;answer=null;close();auto();displayLog([]);render();
+   $('solverStatus').textContent='探索中…';
+   startJob({type:'solve',rowClues,colClues},data=>{
+     if(data.error){$('solverStatus').textContent='探索できませんでした。入力を確認して再試行してください。';return;}
+     const a=data.result.answers;
+     $('solverStatus').textContent=['解なし','唯一解','複数解'][a.length];
+     answer=a[0];displayLog(data.log.steps);
+     if(answer){state=answer.slice();finish();}
+   });
+ };
+}
+

@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate} from './engine.mjs';
+import {lineExists,checkLine} from './line-check.mjs';
+import {IllustrationLogic as verified} from './verified.mjs';
+const binary=n=>Array.from({length:2**n},(_,k)=>Array.from({length:n},(_,i)=>(k>>i)&1));
+const key=x=>JSON.stringify(x);
+for(let n=1;n<=6;n++){
+  const lines=binary(n), clues=[...new Map(lines.map(x=>[key(runs(x)),runs(x)])).values()];
+  for(let k=0;k<3**n;k++){
+    const marks=Array.from({length:n},(_,i)=>Math.floor(k/3**i)%3-1);
+    for(const clue of clues){
+      const expected=lines.filter(x=>key(runs(x))===key(clue)&&marks.every((v,i)=>v===-1||v===x[i]));
+      assert.deepEqual(candidates(clue,marks).map(key).sort(),expected.map(key).sort());
+      assert.equal(lineExists(clue,marks),expected.length>0);
+    }
+  }
+}
+console.log('Line enumeration: all clues and partial states through length 6 passed.');
+assert(checkLine([2],[-1,-1],[[0,1]]));
+assert(!checkLine([2],[-1,-1],[[0,0]]));
+assert(!checkLine([1],[-1,-1],[[0,1]]));
+assert(verified.checkChangesFast([2],[0,0],[0],[true]));
+assert(!verified.checkChangesFast([2],[0,0],[0],[false]));
+assert(!verified.checkChangesFast([1],[0,0],[0],[true]));
+assert(verified.conflictFast([2],[1,0]));
+assert(verified.answerFlat([[2],[1]],[[true,true],[true,false]]));
+assert(!verified.answerFlat([[2],[1]],[[true,false],[true,false]]));
+const one=model([[1]],[[1]]),leaf={ctor:'answer'};
+assert(checkSearchCertificate(one,[-1],[1],{ctor:'force',line:0n,position:0n,isBlack:true,next:leaf}));
+assert(!checkSearchCertificate(one,[-1],[1],{ctor:'force',line:0n,position:0n,isBlack:false,next:leaf}));
+assert(!checkSearchCertificate(one,[-1],[1],leaf));
+assert(!checkSearchCertificate(one,[-1],null,{ctor:'conflict',line:0n}));
+assert(!verified.multipleFlat([[0]],[[1]],1,[true],[true]));
+const boards=binary(9),groups=new Map();
+for(const board of boards){
+  const m=fromImage(3,3,board),k=key([m.rowClues,m.colClues]);
+  if(!groups.has(k))groups.set(k,{m,answers:[]});
+  groups.get(k).answers.push(board);
+}
+for(const {m,answers} of groups.values()){
+  const found=exact(m).answers;
+  assert.equal(found.length,Math.min(2,answers.length));
+  assert(found.every(x=>answers.some(y=>key(x)===key(y))));
+  const log=trace(m);
+  for(const step of log.steps)for(const [i,v] of step.changes)assert(answers.every(a=>a[i]===v));
+}
+assert.equal(exact(model([[1]], [[]])).answers.length,0);
+assert.equal(exact(model([[1],[1]],[[1],[1]])).answers.length,2);
+console.log('Complete search and deduction: all 3×3 clue classes passed.');
+for(const n of [5,6,7,10,15]){
+  const history=[];
+  for(let i=0;i<8;i++){
+    const p=generate(n,history),m=model(p.rowClues,p.colClues),state=blank(m);
+    assert(valid(m,p.answer));
+    assert.equal(exact(m).answers.length,1);
+    assert.deepEqual(trace(m).state,p.answer);
+    assert(!history.includes(p.signature));
+    assert.equal(signature(n,p.answer),p.signature);
+    for(const s of p.steps){
+      assert.deepEqual(hint(m,state).changes,s.changes);
+      for(const [id,v] of s.changes)state[id]=v;
+    }
+    const assisted=blank(m);applyAuto(m,assisted,['行','列']);
+    assert.deepEqual(assisted,p.answer);
+    history.push(p.signature);
+  }
+  console.log(n+'×'+n+': generation, unique solution, history, hints, auto assist passed.');
+}
