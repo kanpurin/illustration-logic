@@ -32,6 +32,12 @@ button,select,input,label,summary,a{touch-action:manipulation}
 .clue-bg{fill:#f5f7fb;stroke:#dce2eb;stroke-width:1}
 .clue-bg.active-clue{fill:#d5e7fb}
 .number{fill:#26354c;font-size:18px;font-weight:650;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.clue-bg.conflict-clue{fill:#fddcde;stroke:#bc454e;stroke-width:1.5}
+.number.conflict-number{fill:#a32335}
+.square.conflict-cell .tile{fill:#fff0f0;stroke:#e6a3a7}
+.square.conflict-cell .tile.filled{fill:#9b293a}
+.square.conflict-cell .cross{stroke:#b72e40}
+#status.conflict-status{color:#a32335;font-weight:600}
 #board svg{touch-action:none}
 #hintCases{font-family:monospace;overflow-x:auto}
 #proofList{overflow-wrap:anywhere}

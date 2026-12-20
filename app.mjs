@@ -1,5 +1,5 @@
 import {runPuzzleJob} from './jobs.mjs';
-import {model,blank,valid,hint,applyAuto} from './engine.mjs';
+import {model,blank,valid,hint,applyAuto,conflictingLines} from './engine.mjs';
 const root=document.querySelector('#app'),solver=location.pathname.endsWith('solver.html'),$=id=>document.getElementById(id);
 root.innerHTML=`<header><span class="brand">◇</span><h1>イラストロジック${solver?' ソルバー':''}</h1><span id="difficulty" class="badge">準備中</span></header>
 <p class="intro">縦と横の数字を手がかりに、マスを塗ってイラストを完成させましょう。</p>
@@ -11,32 +11,39 @@ ${solver?'<form id="form"><label for="input">盤面を入力</label><p>上段に
 <label class="option"><input type="checkbox" id="auto">行の数字から確定するマスを自動補助</label>
 <label class="option"><input type="checkbox" id="autoColumn">列の数字から確定するマスを自動補助</label>
 <section id="hintPanel" hidden><p id="hintText"></p><ol id="hintCases" class="hint-cases" hidden></ol><button id="apply">反映する</button> <button id="closeHint">閉じる</button></section>
-<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>自動補助をオンにすると、行や列で確定した黒・白マスが自動で反映されます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
+<details><summary>ルール・操作方法</summary><p>数字は連続して黒く塗るマスの数です。複数の数字は順番通りに並び、黒のまとまりの間には白マスが1つ以上必要です。0 はすべて白です。</p><p>マスをタップして黒、ダブルタップまたは右クリックで×。ドラッグで連続入力。ダブルタップの2回目を押したままなぞると×を連続入力できます。黒・白・消去モードも選択できます。</p><p>数字と記入済みのマスに矛盾がある行・列は赤く表示します。</p><p>自動補助をオンにすると、行や列で確定した黒・白マスが自動で反映されます。Undo で操作前に戻し、Redo で取り消した操作をやり直せます。</p></details>
 <details id="proof"><summary>論理的な推論ログ</summary><ol id="proofList"></ol></details>
 <footer><a href="./${solver?'index':'solver'}.html">${solver?'ゲームに戻る':'盤面を入力して解く'}</a> · <a href="https://github.com/kanpurin/illustration-logic">GitHub</a> · <a href="./LICENSE">Apache-2.0</a></footer>`;
-let m,state=[],undo=[],redo=[],current=null,mode=1,worker=null,fallbackTimer=null,fallbackMode=false,ready=null,waiting=false,serial=0,drag=null,lastTap=null,answer=null,conflict=false;
+let m,state=[],undo=[],redo=[],current=null,mode=1,worker=null,fallbackTimer=null,fallbackMode=false,ready=null,waiting=false,serial=0,drag=null,lastTap=null,answer=null,conflictLine=null;
 let past=[];try{past=JSON.parse(localStorage.getItem('illustration-logic-history')||'[]');if(!Array.isArray(past))past=[];}catch{}
 const labels=['','初級','中級','上級'];
 function render(){
  if(!m)return;
+ const directConflicts=conflictingLines(m,state);
+ const conflicts=new Set(directConflicts);
+ if(!drag&&conflictLine!==null)conflicts.add(conflictLine);
+ const describeLine=i=>m.lines[i].index+1+m.lines[i].axis+'目';
  const scale=40,clueScale=24,pad=8;
  const left=Math.max(1,...m.rowClues.map(a=>a.length))*clueScale+pad;
  const top=Math.max(1,...m.colClues.map(a=>a.length))*clueScale+pad;
  const w=left+m.cols*scale+pad,h=top+m.rows*scale+pad,parts=[];
  for(let r=0;r<m.rows;r++){
    const clue=m.rowClues[r].length?m.rowClues[r]:[0];
-   parts.push(`<rect class="clue-bg ${current?.axis==='行'&&current.index===r?'active-clue':''}" x="${pad}" y="${top+r*scale}" width="${left-pad}" height="${scale}"/>`);
-   clue.forEach((v,j)=>parts.push(`<text class="number" x="${left-(clue.length-j-.5)*clueScale}" y="${top+(r+.5)*scale}">${v}</text>`));
+   const bad=conflicts.has(r);
+   parts.push(`<rect data-row-clue="${r}" class="clue-bg ${current?.axis==='行'&&current.index===r?'active-clue':''} ${bad?'conflict-clue':''}" x="${pad}" y="${top+r*scale}" width="${left-pad}" height="${scale}"/>`);
+   clue.forEach((v,j)=>parts.push(`<text class="number ${bad?'conflict-number':''}" x="${left-(clue.length-j-.5)*clueScale}" y="${top+(r+.5)*scale}">${v}</text>`));
  }
  for(let c=0;c<m.cols;c++){
    const clue=m.colClues[c].length?m.colClues[c]:[0];
-   parts.push(`<rect class="clue-bg ${current?.axis==='列'&&current.index===c?'active-clue':''}" x="${left+c*scale}" y="${pad}" width="${scale}" height="${top-pad}"/>`);
-   clue.forEach((v,j)=>parts.push(`<text class="number" x="${left+(c+.5)*scale}" y="${top-(clue.length-j-.5)*clueScale}">${v}</text>`));
+   const bad=conflicts.has(m.rows+c);
+   parts.push(`<rect data-col-clue="${c}" class="clue-bg ${current?.axis==='列'&&current.index===c?'active-clue':''} ${bad?'conflict-clue':''}" x="${left+c*scale}" y="${pad}" width="${scale}" height="${top-pad}"/>`);
+   clue.forEach((v,j)=>parts.push(`<text class="number ${bad?'conflict-number':''}" x="${left+(c+.5)*scale}" y="${top-(clue.length-j-.5)*clueScale}">${v}</text>`));
  }
  for(let r=0;r<m.rows;r++)for(let c=0;c<m.cols;c++){
    const id=r*m.cols+c,x=left+c*scale,y=top+r*scale,v=state[id];
    const cls=current?.changes.some(a=>a[0]===id)?'target':current?.scope.includes(id)?'premise':'';
-   parts.push(`<g data-cell="${id}" class="square ${cls}" tabindex="0" role="button" aria-label="${r+1}行${c+1}列 ${v===1?'黒':v===0?'白':'未確定'}"><rect class="tile ${v===1?'filled':''}" x="${x}" y="${y}" width="${scale}" height="${scale}"/>${v===0?`<path class="cross" d="M${x+13} ${y+13}l14 14m0 -14l-14 14"/>`:''}</g>`);
+   const bad=conflicts.has(r)||conflicts.has(m.rows+c);
+   parts.push(`<g data-cell="${id}" class="square ${cls} ${bad?'conflict-cell':''}" tabindex="0" role="button" aria-label="${r+1}行${c+1}列 ${v===1?'黒':v===0?'白':'未確定'}"><rect class="tile ${v===1?'filled':''}" x="${x}" y="${y}" width="${scale}" height="${scale}"/>${v===0?`<path class="cross" d="M${x+13} ${y+13}l14 14m0 -14l-14 14"/>`:''}</g>`);
  }
  for(let r=0;r<=m.rows;r++)if(r%5===0||r===m.rows)parts.push(`<path class="major" d="M${left} ${top+r*scale}h${m.cols*scale}"/>`);
  for(let c=0;c<=m.cols;c++)if(c%5===0||c===m.cols)parts.push(`<path class="major" d="M${left+c*scale} ${top}v${m.rows*scale}"/>`);
@@ -44,12 +51,15 @@ function render(){
  const total=m.rowClues.flat().reduce((a,b)=>a+b,0),count=state.filter(v=>v===1).length;
  const done=valid(m,state);
  $('remaining').textContent='黒マス '+count+' / '+total;
- $('status').textContent=conflict?'数字と記入済みのマスに矛盾があります。':done?'クリア！ おめでとうございます。':'タップで黒、ダブルタップで×';
+ $('status').classList.toggle('conflict-status',conflicts.size>0);
+ $('status').textContent=directConflicts.length?'矛盾：'+directConflicts.map(describeLine).join('、'):
+   conflicts.size?'自動補助の推論で'+describeLine(conflictLine)+'に矛盾が生じます。':
+   done?'クリア！ おめでとうございます。':'タップで黒、ダブルタップで×';
  $('undo').disabled=!!drag||!undo.length;$('redo').disabled=!!drag||!redo.length;$('hint').disabled=done;
 }
 function close(){current=null;$('hintPanel').hidden=true;$('hint').setAttribute('aria-expanded','false')}
-function auto(){if(!m)return;const axes=[];if($('auto').checked)axes.push('行');if($('autoColumn').checked)axes.push('列');conflict=applyAuto(m,state,axes).conflict;}
-function snapshot(){return {state:state.slice(),conflict}}
+function auto(){if(!m)return;const axes=[];if($('auto').checked)axes.push('行');if($('autoColumn').checked)axes.push('列');const result=applyAuto(m,state,axes);conflictLine=result.conflict?result.conflictLine:null;}
+function snapshot(){return {state:state.slice(),conflictLine}}
 function save(){undo.push(snapshot());redo=[];lastTap=null;close();}
 function finish(){auto();render();}
 function setMode(v){mode=v;lastTap=null;for(const [id,value] of Object.entries({fillMode:1,crossMode:0,eraseMode:-1}))$(id).setAttribute('aria-pressed',v===value)}
@@ -85,13 +95,13 @@ $('board').addEventListener('keydown',e=>{
 function restore(from,to){
  if(drag||!from.length)return;
  to.push(snapshot());
- const previous=from.pop();state=previous.state;conflict=previous.conflict;
+ const previous=from.pop();state=previous.state;conflictLine=previous.conflictLine;
  lastTap=null;close();render();
 }
 $('undo').onclick=()=>restore(undo,redo);
 $('redo').onclick=()=>restore(redo,undo);
 $('reset').onclick=()=>{if(!m)return;save();state=blank(m);finish();};
-for(const id of ['auto','autoColumn'])$(id).onchange=()=>{if(!m)return;if($(id).checked){save();finish()}else{conflict=false;render()}};
+for(const id of ['auto','autoColumn'])$(id).onchange=()=>{if(!m)return;if($(id).checked){save();finish()}else{conflictLine=null;render()}};
 function show(h){
  current=h;$('hintText').textContent=h?h.name+' — '+h.text:'現在の盤面から確定できる一手は見つかりませんでした。';
  const cases=$('hintCases');cases.replaceChildren();cases.hidden=!h?.cases?.length;

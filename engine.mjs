@@ -61,6 +61,10 @@ export function valid(m,state) {
   if(!m.lines.every((l,j)=>JSON.stringify(runs(lines[j].map(Number)))===JSON.stringify(l.clue)))return false;
   return verified.answerFlat(m.lines.map(l=>l.clue),lines);
 }
+export function conflictingLines(m,state){
+  return m.lines.flatMap((line,index)=>
+    lineExists(line.clue,line.ids.map(id=>state[id]))?[]:[index]);
+}
 function analyze(line,state) {
   const marks=line.ids.map(i=>state[i]), possibilities=candidates(line.clue,marks);
   if(!possibilities.length) {

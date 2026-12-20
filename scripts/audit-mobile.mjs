@@ -74,8 +74,31 @@ try {
   await page.getByRole('button',{name:'解く',exact:true}).tap();
   await page.getByText('複数解',{exact:true}).waitFor({timeout:30000});
   assert(await page.locator('#board svg').isVisible());
+  await page.locator('#reset').tap();
+  await page.locator('[data-cell="0"] rect').tap();
+  await page.locator('[data-cell="1"] rect').tap();
+  assert.equal(await page.locator('[data-row-clue="0"].conflict-clue').count(),1);
+  assert.equal(await page.locator('[data-row-clue="0"]').evaluate(clue=>getComputedStyle(clue).fill),'rgb(253, 220, 222)');
+  assert.equal(await page.locator('[data-col-clue].conflict-clue').count(),0);
+  assert.equal(await page.locator('.conflict-cell').count(),2);
+  await page.locator('[data-cell="2"] rect').tap();
+  assert.equal(await page.locator('[data-col-clue="0"].conflict-clue').count(),1);
+  assert.equal(await page.locator('.conflict-cell').count(),3);
+  assert.equal(await page.locator('#status').textContent(),'矛盾：1行目、1列目');
+  await page.locator('#undo').tap();
+  assert.equal(await page.locator('[data-col-clue].conflict-clue').count(),0);
+  await page.locator('#redo').tap();
+  assert.equal(await page.locator('[data-col-clue="0"].conflict-clue').count(),1);
+  await page.locator('#reset').tap();
+  assert.equal(await page.locator('.conflict-clue').count(),0);
+  await page.locator('#crossMode').tap();
+  await page.locator('[data-cell="0"] rect').tap();
+  await page.locator('[data-cell="1"] rect').tap();
+  assert.equal(await page.locator('[data-row-clue="0"].conflict-clue').count(),1);
+  await page.locator('#undo').tap();
+  assert.equal(await page.locator('.conflict-clue').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('Mobile WebKit solver passed.');
+  console.log('Mobile WebKit solver and row/column contradiction highlighting passed.');
   await context.close();
 
   // A double click followed by a drag is one continuous white-mark operation.

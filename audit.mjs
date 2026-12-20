@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps} from './engine.mjs';
+import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps,conflictingLines} from './engine.mjs';
 import {lineExists,checkLine} from './line-check.mjs';
 import {IllustrationLogic as verified} from './verified.mjs';
 const binary=n=>Array.from({length:2**n},(_,k)=>Array.from({length:n},(_,i)=>(k>>i)&1));
@@ -46,6 +46,14 @@ for(const {m,answers} of groups.values()){
 }
 assert.equal(exact(model([[1]], [[]])).answers.length,0);
 assert.equal(exact(model([[1],[1]],[[1],[1]])).answers.length,2);
+const two=model([[1],[1]],[[1],[1]]);
+assert.deepEqual(conflictingLines(two,blank(two)),[]);
+assert.deepEqual(conflictingLines(two,[1,1,-1,-1]),[0]);
+assert.deepEqual(conflictingLines(two,[1,1,1,-1]),[0,2]);
+assert.deepEqual(conflictingLines(two,[0,0,-1,-1]),[0]);
+assert.deepEqual(conflictingLines(two,[1,0,0,1]),[]);
+const splitBlock=model([[2]],[[],[1],[],[1]]);
+assert.deepEqual(conflictingLines(splitBlock,[-1,1,0,1]),[0]);
 console.log('Complete search and deduction: all 3×3 clue classes passed.');
 for(const n of [5,6,7,10,15]){
   const history=[],advancedCounts=[];
