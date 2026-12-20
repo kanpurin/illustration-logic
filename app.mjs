@@ -111,7 +111,7 @@ function displayLog(steps){
 }
 function load(p){
  m=model(p.rowClues,p.colClues);state=blank(m);undo=[];redo=[];lastTap=null;drag=null;close();auto();
- $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score;displayLog(p.steps);render();
+ $('difficulty').textContent=labels[p.level];$('difficulty').title='推論スコア '+p.score+'・上級推論 '+p.advancedSteps+'手・全 '+p.steps.length+'手';displayLog(p.steps);render();
  past.push(p.signature);past=past.slice(-128);try{localStorage.setItem('illustration-logic-history',JSON.stringify(past))}catch{}
 }
 function stopJob(){
@@ -160,7 +160,7 @@ function startJob(job,onResult){
 function request(){
  const n=+$('size').value;
  ready=null;
- startJob({type:'generate',n,history:past,level:0},data=>{
+ startJob({type:'generate',n,history:past},data=>{
    if(data.error){
      waiting=false;
      $('new').disabled=false;

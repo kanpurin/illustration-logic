@@ -36,6 +36,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url);
   await page.locator('#board svg').waitFor({ timeout: 30000 });
+  assert.equal(await page.locator('#difficulty').textContent(),'上級');
   assert(await page.locator('#new').isEnabled());
   assert(await page.locator('button').evaluateAll(buttons => buttons.every(button => getComputedStyle(button).touchAction === 'manipulation')));
   assert.equal(await page.locator('#board').evaluate(board => getComputedStyle(board).touchAction), 'none');
@@ -62,6 +63,12 @@ try {
   assert(!(await page.locator('#hintPanel').isVisible()));
   assert.deepEqual(errors, []);
   console.log('Mobile WebKit startup, touch input, auto marks, hint and Undo passed.');
+  await page.locator('#auto').uncheck();
+  await page.locator('#size').selectOption('15');
+  await page.locator('[data-cell="224"]').waitFor({timeout:30000});
+  assert.equal(await page.locator('#difficulty').textContent(),'上級');
+  assert(await page.locator('#new').isEnabled());
+  console.log('Mobile WebKit advanced 15×15 generation passed.');
   await page.goto(new URL('solver.html',url).href);
   await page.locator('#input').fill('1\n1\n\n1\n1');
   await page.getByRole('button',{name:'解く',exact:true}).tap();

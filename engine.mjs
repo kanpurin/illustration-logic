@@ -86,15 +86,18 @@ function analyze(line,state) {
     cases:possibilities.slice(0,12).map(p=>p.map(v=>v?'■':'×').join(' ')),
     count:possibilities.length};
 }
-export function hint(m,state,axes=['行','列']) {
+function proposeHint(m,state,axes) {
   const steps=[];
   for(const line of m.lines){
     const step=analyze(line,state);
     if(step?.conflict) return step;
     if(step&&axes.includes(line.axis)) steps.push(step);
   }
-  const step=steps.sort((a,b)=>a.level-b.level||b.changes.length-a.changes.length)[0];
-  if(!step)return null;
+  return steps.sort((a,b)=>a.level-b.level||b.changes.length-a.changes.length)[0]||null;
+}
+export function hint(m,state,axes=['行','列']) {
+  const step=proposeHint(m,state,axes);
+  if(!step||step.conflict)return step;
   const line=m.lines.find(l=>l.axis===step.axis&&l.index===step.index);
   const marks=line.ids.map(i=>state[i]),changes=step.changes.map(([i,v])=>[line.ids.indexOf(i),v]);
   if(!checkLine(line.clue,marks,changes)||
@@ -103,11 +106,11 @@ export function hint(m,state,axes=['行','列']) {
   }
   return step;
 }
-export function trace(m,initial=blank(m),axes=['行','列']) {
+function traceWith(m,initial,axes,findStep) {
   const state=initial.slice(),steps=[];
   let level=1,score=0,previous=1;
   for(;;){
-    const step=hint(m,state,axes);
+    const step=findStep(m,state,axes);
     if(step?.conflict) return {state,steps,level,score,conflict:true,conflictLine:step.axis==='行'?step.index:m.rows+step.index,solved:false};
     if(!step) break;
     for(const [id,v] of step.changes) state[id]=v;
@@ -117,6 +120,9 @@ export function trace(m,initial=blank(m),axes=['行','列']) {
     previous=step.level;
   }
   return {state,steps,level,score,conflict:false,solved:state.every(v=>v!==-1)&&valid(m,state)};
+}
+export function trace(m,initial=blank(m),axes=['行','列']) {
+  return traceWith(m,initial,axes,hint);
 }
 function certificateSteps(m,steps,tail){
   for(const step of [...steps].reverse()){
@@ -216,22 +222,37 @@ function illustration(n){
   const drawing=illustrations[Math.floor(Math.random()*illustrations.length)];
   return Array.from({length:n*n},(_,i)=>Number(drawing[Math.floor(Math.floor(i/n)*5/n)][Math.floor((i%n)*5/n)]));
 }
-export function generate(n,history=[],level=0){
+export function minimumAdvancedSteps(n){
+  return Math.max(3,Math.floor(n*n/8));
+}
+export function generate(n,history=[]){
   if(!Number.isInteger(n)||n<5||n>15) throw Error('対応していないサイズです。');
+  const minimum=minimumAdvancedSteps(n);
+  const sampleSize=n>=15?128:256;
   let best=null;
-  for(let attempt=0;attempt<2500;attempt++){
+  // Rank many proposals cheaply. Only the selected puzzle is then accepted
+  // through the verified deduction trace and complete search certificate.
+  for(let attempt=0;attempt<2500&&(attempt<sampleSize||!best);attempt++){
     const density=.35+Math.random()*.35;
-    const image=attempt<20 && (history.filter(s=>typeof s==='string'&&s.length===n*n).length<3||Math.random()<.25)
+    const image=attempt<illustrations.length
       ?illustration(n):Array.from({length:n*n},()=>Math.random()<density?1:0);
     const key=signature(n,image);
     if(history.some(s=>typeof s==='string'&&s.length===key.length&&[...s].filter((v,i)=>v!==key[i]).length<=2)) continue;
-    const m=fromImage(n,n,image),log=trace(m);
-    if(!log.solved||log.state.some((v,i)=>v!==image[i])) continue;
-    if(!checkComplete(m,image)||!checkSearchCertificate(m,blank(m),image,certificateSteps(m,log.steps,{ctor:'answer'})))throw Error('生成盤面の検査に失敗しました。');
-    const puzzle={n,rowClues:m.rowClues,colClues:m.colClues,signature:key,...log,answer:image};
-    if(!level||level===log.level) return puzzle;
-    best=puzzle;
+    const m=fromImage(n,n,image),log=traceWith(m,blank(m),['行','列'],proposeHint);
+    if(!log.solved||log.level!==3||log.state.some((v,i)=>v!==image[i])) continue;
+    const advancedSteps=log.steps.filter(step=>step.level===3).length;
+    if(advancedSteps<minimum)continue;
+    const rank=advancedSteps*(n*n+1)+log.steps.length;
+    if(!best||rank>best.rank||(rank===best.rank&&log.score>best.score)){
+      best={m,image,key,rank,advancedSteps,score:log.score};
+    }
   }
-  if(best)return best;
-  throw Error('問題生成に失敗しました。');
+  if(!best)throw Error('上級問題の生成に失敗しました。');
+  const {m,image,key}=best,log=trace(m);
+  const advancedSteps=log.steps.filter(step=>step.level===3).length;
+  if(!log.solved||log.level!==3||advancedSteps<minimum||log.state.some((v,i)=>v!==image[i])||
+    !checkComplete(m,image)||!checkSearchCertificate(m,blank(m),image,certificateSteps(m,log.steps,{ctor:'answer'}))){
+    throw Error('生成盤面の検査に失敗しました。');
+  }
+  return {n,rowClues:m.rowClues,colClues:m.colClues,signature:key,...log,advancedSteps,answer:image};
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate} from './engine.mjs';
+import {blank,candidates,exact,fromImage,generate,hint,model,runs,signature,trace,valid,applyAuto,checkSearchCertificate,minimumAdvancedSteps} from './engine.mjs';
 import {lineExists,checkLine} from './line-check.mjs';
 import {IllustrationLogic as verified} from './verified.mjs';
 const binary=n=>Array.from({length:2**n},(_,k)=>Array.from({length:n},(_,i)=>(k>>i)&1));
@@ -48,9 +48,13 @@ assert.equal(exact(model([[1]], [[]])).answers.length,0);
 assert.equal(exact(model([[1],[1]],[[1],[1]])).answers.length,2);
 console.log('Complete search and deduction: all 3×3 clue classes passed.');
 for(const n of [5,6,7,10,15]){
-  const history=[];
+  const history=[],advancedCounts=[];
   for(let i=0;i<8;i++){
     const p=generate(n,history),m=model(p.rowClues,p.colClues),state=blank(m);
+    assert.equal(p.level,3);
+    assert.equal(p.advancedSteps,p.steps.filter(step=>step.level===3).length);
+    assert(p.advancedSteps>=minimumAdvancedSteps(n));
+    advancedCounts.push(p.advancedSteps);
     assert(valid(m,p.answer));
     assert.equal(exact(m).answers.length,1);
     assert.deepEqual(trace(m).state,p.answer);
@@ -64,5 +68,5 @@ for(const n of [5,6,7,10,15]){
     assert.deepEqual(assisted,p.answer);
     history.push(p.signature);
   }
-  console.log(n+'×'+n+': generation, unique solution, history, hints, auto assist passed.');
+  console.log(n+'×'+n+': upper-only generation, unique solution, history, hints, auto assist passed. Advanced steps: '+Math.min(...advancedCounts)+'–'+Math.max(...advancedCounts));
 }
